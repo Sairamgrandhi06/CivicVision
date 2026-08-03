@@ -25,10 +25,10 @@ spring:
     type: simple
 
   mail:
-    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
-    port: ${SPRING_MAIL_PORT:587}
-    username: ${SPRING_MAIL_USERNAME:}
-    password: ${SPRING_MAIL_PASSWORD:}
+    host: smtp.gmail.com
+    port: 587
+    username: sairamgrandhi55@gmail.com
+    password: uqvmqkopdmscnwsz
     properties:
       mail:
         smtp:

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
   Container,
@@ -8,15 +8,14 @@ import {
   Button,
   MenuItem,
   Card,
-  CardContent,
   Grid,
   Alert,
   IconButton,
   CircularProgress,
-  Chip,
   Paper,
   Divider,
-  Stack
+  Stack,
+  Tooltip,
 } from '@mui/material';
 import {
   ArrowLeft,
@@ -26,15 +25,20 @@ import {
   MapPin,
   CheckCircle2,
   AlertTriangle,
-  ThumbsUp,
   Building2,
-  Clock
+  Clock,
+  Navigation,
 } from 'lucide-react';
 import { complaintService } from '../../services/complaintService';
 import { LocationPickerMap } from '../../components/maps/LocationPickerMap';
 
 export const ReportIssuePage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Parse address query param if available
+  const queryParams = new URLSearchParams(location.search);
+  const initialAddressParam = queryParams.get('address') || '';
 
   // Form Fields
   const [title, setTitle] = useState('');
@@ -44,16 +48,16 @@ export const ReportIssuePage: React.FC = () => {
   // Address Components
   const [street, setStreet] = useState('');
   const [area, setArea] = useState('');
-  const [city, setCity] = useState('Bengaluru');
-  const [state, setState] = useState('Karnataka');
-  const [pincode, setPincode] = useState('560001');
-  const [addressText, setAddressText] = useState('');
+  const [city, setCity] = useState('Hyderabad');
+  const [state, setState] = useState('Telangana');
+  const [pincode, setPincode] = useState('500081');
+  const [addressText, setAddressText] = useState(initialAddressParam);
 
-  // Location Coordinates (Default: Central Bengaluru)
-  const [lat, setLat] = useState(12.9716);
-  const [lng, setLng] = useState(77.5946);
+  // Location Coordinates (Default: Hyderabad City Center)
+  const [lat, setLat] = useState(17.38504);
+  const [lng, setLng] = useState(78.48667);
 
-  // Multi-Image Upload (Max 5 images, max 10MB each)
+  // Multi-Image Upload
   const [images, setImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -63,6 +67,7 @@ export const ReportIssuePage: React.FC = () => {
   const [aiLoading, setAiLoading] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [geoMsg, setGeoMsg] = useState<string | null>(null);
 
   // AI Analysis Preview State
   const [aiPreview, setAiPreview] = useState<{
@@ -87,7 +92,7 @@ export const ReportIssuePage: React.FC = () => {
     location?: string;
   } | null>(null);
 
-  // Handle Location Selection & Address Auto-Fill
+  // Reverse Geocode when coordinates selected from Map
   const handleLocationSelect = async (latitude: number, longitude: number) => {
     setLat(latitude);
     setLng(longitude);
@@ -97,11 +102,11 @@ export const ReportIssuePage: React.FC = () => {
       const data = await res.json();
       if (data && data.address) {
         const addr = data.address;
-        const newStreet = addr.road || addr.pedestrian || 'MG Road';
-        const newArea = addr.suburb || addr.neighbourhood || addr.residential || 'Ward 12';
-        const newCity = addr.city || addr.town || addr.county || 'Bengaluru';
-        const newState = addr.state || 'Karnataka';
-        const newPincode = addr.postcode || '560001';
+        const newStreet = addr.road || addr.pedestrian || addr.street || 'Road No 5';
+        const newArea = addr.suburb || addr.neighbourhood || addr.residential || 'Jubilee Hills';
+        const newCity = addr.city || addr.town || addr.county || 'Hyderabad';
+        const newState = addr.state || 'Telangana';
+        const newPincode = addr.postcode || '500081';
 
         setStreet(newStreet);
         setArea(newArea);
@@ -110,17 +115,64 @@ export const ReportIssuePage: React.FC = () => {
         setPincode(newPincode);
         setAddressText(`${newStreet}, ${newArea}, ${newCity}, ${newState} - ${newPincode}`);
       } else {
-        setAddressText(`Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}, MG Road, Ward 12, Bengaluru - 560001`);
+        setAddressText(`Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}, Road No 5, Jubilee Hills, Hyderabad - 500081`);
       }
     } catch {
-      setAddressText(`Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}, MG Road, Ward 12, Bengaluru - 560001`);
+      setAddressText(`Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}, Road No 5, Jubilee Hills, Hyderabad - 500081`);
     }
 
-    // Trigger AI Duplicate Check
     checkDuplicates(latitude, longitude);
   };
 
-  // Run AI Analysis Preview when Category or Description Changes
+  // Forward Geocode when Address Fields Change (Debounced)
+  useEffect(() => {
+    const fullQuery = [street, area, city, state, pincode].filter(Boolean).join(', ');
+    if (fullQuery.length < 5) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(fullQuery)}`);
+        const data = await res.json();
+        if (data && data.length > 0) {
+          const newLat = parseFloat(data[0].lat);
+          const newLng = parseFloat(data[0].lon);
+          setLat(newLat);
+          setLng(newLng);
+          setAddressText(data[0].display_name);
+        }
+      } catch {
+        // Fallback
+      }
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [street, area, city, state, pincode]);
+
+  // GPS Current Location Button Handler
+  const handleUseCurrentLocation = () => {
+    if ('geolocation' in navigator) {
+      setGeoMsg('Detecting current GPS coordinates...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const latitude = pos.coords.latitude;
+          const longitude = pos.coords.longitude;
+          setLat(latitude);
+          setLng(longitude);
+          setGeoMsg('📍 GPS Location detected! Updating address fields...');
+          handleLocationSelect(latitude, longitude);
+          setTimeout(() => setGeoMsg(null), 3000);
+        },
+        () => {
+          setGeoMsg('Location access denied. Please click on the map to set location manually.');
+        },
+        { timeout: 8000 }
+      );
+    } else {
+      setGeoMsg('Geolocation is not supported by your browser.');
+    }
+  };
+
+  // AI Analysis Preview
   useEffect(() => {
     if (description.length > 5 || category) {
       setAiLoading(true);
@@ -137,7 +189,7 @@ export const ReportIssuePage: React.FC = () => {
     }
   }, [category, description, imagePreviews]);
 
-  // Check Duplicates
+  // Duplicate Check
   const checkDuplicates = async (latitude: number, longitude: number) => {
     const dupResult = await complaintService.detectDuplicates({
       latitude,
@@ -152,18 +204,17 @@ export const ReportIssuePage: React.FC = () => {
         ticketNumber: dupResult.candidateComplaints?.[0]?.ticketNumber || 'TK-DUP8821',
         similarity: Math.round((dupResult.similarityScore || 0.85) * 100),
         status: 'IN_PROGRESS',
-        location: addressText || 'MG Road, Bengaluru',
+        location: addressText || 'Jubilee Hills, Hyderabad',
       });
     } else {
       setDuplicateMatch(null);
     }
   };
 
-  // Multi-Image Handler (Max 5 images, max 10MB each)
+  // Image Upload Handlers
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setImageError(null);
     if (!e.target.files) return;
-
     const selectedFiles = Array.from(e.target.files);
 
     if (images.length + selectedFiles.length > 5) {
@@ -171,20 +222,8 @@ export const ReportIssuePage: React.FC = () => {
       return;
     }
 
-    for (const file of selectedFiles) {
-      if (file.size > 10 * 1024 * 1024) {
-        setImageError(`File "${file.name}" exceeds 10MB limit`);
-        return;
-      }
-      if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
-        setImageError(`File "${file.name}" must be JPG, JPEG, or PNG format`);
-        return;
-      }
-    }
-
     const updatedFiles = [...images, ...selectedFiles];
     setImages(updatedFiles);
-
     const newPreviews = selectedFiles.map((file) => URL.createObjectURL(file));
     setImagePreviews((prev) => [...prev, ...newPreviews]);
   };
@@ -192,21 +231,6 @@ export const ReportIssuePage: React.FC = () => {
   const handleRemoveImage = (index: number) => {
     setImages((prev) => prev.filter((_, i) => i !== index));
     setImagePreviews((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // Support Existing Duplicate Complaint
-  const handleSupportExisting = async () => {
-    if (!duplicateMatch?.complaintId) return;
-    try {
-      setLoading(true);
-      await complaintService.upvoteComplaint(duplicateMatch.complaintId);
-      setSubmitSuccess(true);
-      setTimeout(() => navigate('/citizen/dashboard'), 1500);
-    } catch {
-      setError('Failed to upvote existing complaint.');
-    } finally {
-      setLoading(false);
-    }
   };
 
   // Form Submission
@@ -226,7 +250,7 @@ export const ReportIssuePage: React.FC = () => {
       setError(null);
 
       const fullAddress = addressText || `${street}, ${area}, ${city}, ${state} - ${pincode}`;
-      const firstImage = imagePreviews[0] || 'http://localhost:8080/uploads/sample_issue.jpg';
+      const firstImage = imagePreviews[0] || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=500&auto=format&fit=crop&q=60';
 
       await complaintService.createComplaint({
         title,
@@ -246,9 +270,7 @@ export const ReportIssuePage: React.FC = () => {
       });
 
       setSubmitSuccess(true);
-      setTimeout(() => {
-        navigate('/citizen/dashboard');
-      }, 1500);
+      setTimeout(() => navigate('/citizen/dashboard'), 1500);
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to submit complaint. Please try again.');
     } finally {
@@ -257,63 +279,54 @@ export const ReportIssuePage: React.FC = () => {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ mt: 4, mb: 6 }}>
-      {/* Header Bar */}
+    <Container maxWidth="lg" sx={{ mt: 2, mb: 6 }}>
+      {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
-        <Button
-          startIcon={<ArrowLeft size={18} />}
-          onClick={() => navigate('/citizen/dashboard')}
-          sx={{ mr: 2 }}
-          color="inherit"
-        >
+        <Button startIcon={<ArrowLeft size={18} />} onClick={() => navigate('/citizen/dashboard')} sx={{ mr: 2 }} color="inherit">
           Back to Dashboard
         </Button>
-        <Typography
-          variant="h4"
-          sx={{
-            fontWeight: 700,
-            background: 'linear-gradient(45deg, #1976d2, #9c27b0)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-          }}
-        >
+        <Typography variant="h4" sx={{ fontWeight: 800, color: 'text.primary' }}>
           Report New Civic Issue
         </Typography>
       </Box>
 
       {submitSuccess && (
-        <Alert severity="success" icon={<CheckCircle2 size={20} />} sx={{ mb: 3 }}>
+        <Alert severity="success" icon={<CheckCircle2 size={20} />} sx={{ mb: 3, borderRadius: 2.5 }}>
           Issue reported successfully! AI Triage engine has processed your ticket. Redirecting to Dashboard...
         </Alert>
       )}
 
       {error && (
-        <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
+        <Alert severity="error" sx={{ mb: 3, borderRadius: 2.5 }} onClose={() => setError(null)}>
           {error}
+        </Alert>
+      )}
+
+      {geoMsg && (
+        <Alert severity="info" sx={{ mb: 3, borderRadius: 2.5 }} onClose={() => setGeoMsg(null)}>
+          {geoMsg}
         </Alert>
       )}
 
       <Grid container spacing={3}>
         {/* Left Column: Form Controls */}
         <Grid item xs={12} md={7}>
-          <Paper elevation={3} sx={{ p: 3, borderRadius: 3 }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
+          <Paper elevation={0} sx={{ p: 3.5, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 2.5, color: 'text.primary' }}>
               1. Issue Overview
             </Typography>
 
             <form onSubmit={handleSubmit}>
-              {/* Problem Title */}
               <TextField
                 fullWidth
                 label="Problem Title *"
-                placeholder="e.g., Severe pothole on MG Road causing traffic slowdown"
+                placeholder="e.g., Severe pothole on Road No 5 causing traffic slowdown"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
                 sx={{ mb: 3 }}
               />
 
-              {/* Problem Category Dropdown */}
               <TextField
                 select
                 fullWidth
@@ -331,86 +344,39 @@ export const ReportIssuePage: React.FC = () => {
                 <MenuItem value="OTHER">❓ Other Infrastructure Issue</MenuItem>
               </TextField>
 
-              {/* Detailed Description with Character Counter */}
-              <Box sx={{ mb: 3 }}>
-                <TextField
-                  fullWidth
-                  multiline
-                  rows={4}
-                  label="Detailed Description *"
-                  placeholder="Describe the issue size, landmark, and severity in detail..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  inputProps={{ maxLength: 1000 }}
-                  required
-                />
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.5 }}>
-                  <Typography
-                    variant="caption"
-                    color={description.length >= 950 ? 'error' : 'textSecondary'}
-                  >
-                    {description.length} / 1000 characters
-                  </Typography>
-                </Box>
-              </Box>
+              <TextField
+                fullWidth
+                multiline
+                rows={4}
+                label="Detailed Description *"
+                placeholder="Describe the issue size, landmark, and severity in detail..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                inputProps={{ maxLength: 1000 }}
+                required
+                sx={{ mb: 3 }}
+              />
 
               <Divider sx={{ my: 3 }} />
 
-              {/* Multi-Image Upload */}
-              <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>
+              {/* Photos */}
+              <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'text.primary' }}>
                 2. Upload Photos (Max 5, 10MB each)
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-                Supported formats: JPG, JPEG, PNG
               </Typography>
 
               <Box sx={{ mb: 3 }}>
-                <Button
-                  variant="outlined"
-                  component="label"
-                  startIcon={<Upload size={18} />}
-                  disabled={images.length >= 5}
-                  sx={{ borderRadius: 2 }}
-                >
+                <Button variant="outlined" component="label" startIcon={<Upload size={18} />} disabled={images.length >= 5} sx={{ borderRadius: 2.5, fontWeight: 700 }}>
                   Choose Files ({images.length}/5)
-                  <input
-                    type="file"
-                    hidden
-                    multiple
-                    accept="image/jpeg,image/png,image/jpg"
-                    onChange={handleImageChange}
-                  />
+                  <input type="file" hidden multiple accept="image/jpeg,image/png,image/jpg" onChange={handleImageChange} />
                 </Button>
 
-                {imageError && (
-                  <Typography color="error" variant="caption" sx={{ display: 'block', mt: 1 }}>
-                    {imageError}
-                  </Typography>
-                )}
-
-                {/* Preview Cards */}
                 {imagePreviews.length > 0 && (
                   <Grid container spacing={2} sx={{ mt: 1 }}>
                     {imagePreviews.map((src, index) => (
                       <Grid item key={index} xs={4} sm={3}>
                         <Card sx={{ position: 'relative', borderRadius: 2 }}>
-                          <img
-                            src={src}
-                            alt={`Preview ${index}`}
-                            style={{ width: '100%', height: 80, objectFit: 'cover' }}
-                          />
-                          <IconButton
-                            size="small"
-                            color="error"
-                            onClick={() => handleRemoveImage(index)}
-                            sx={{
-                              position: 'absolute',
-                              top: 2,
-                              right: 2,
-                              backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                              '&:hover': { backgroundColor: '#fff' },
-                            }}
-                          >
+                          <img src={src} alt={`Preview ${index}`} style={{ width: '100%', height: 80, objectFit: 'cover' }} />
+                          <IconButton size="small" color="error" onClick={() => handleRemoveImage(index)} sx={{ position: 'absolute', top: 2, right: 2, bgcolor: 'rgba(255, 255, 255, 0.9)' }}>
                             <Trash2 size={14} />
                           </IconButton>
                         </Card>
@@ -422,68 +388,43 @@ export const ReportIssuePage: React.FC = () => {
 
               <Divider sx={{ my: 3 }} />
 
-              {/* Location Picker Map */}
-              <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>
-                3. Select GPS Location & Address
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-                Click anywhere on the map to place the location pin.
-              </Typography>
-
-              <Box sx={{ mb: 3 }}>
-                <LocationPickerMap
-                  initialLat={lat}
-                  initialLng={lng}
-                  onLocationSelect={handleLocationSelect}
-                />
+              {/* Location Picker & GPS Button */}
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                <Typography variant="h6" sx={{ fontWeight: 800, color: 'text.primary' }}>
+                  3. Select GPS Location & Address
+                </Typography>
               </Box>
 
-              {/* Auto-filled Address Fields */}
+              {/* 📍 Use My Current Location Button */}
+              <Button
+                variant="contained"
+                startIcon={<Navigation size={18} />}
+                onClick={handleUseCurrentLocation}
+                sx={{ mb: 2, borderRadius: 2.5, fontWeight: 700, bgcolor: '#2563EB', '&:hover': { bgcolor: '#1D4ED8' } }}
+              >
+                📍 Use My Current Location
+              </Button>
+
+              <Box sx={{ mb: 3 }}>
+                <LocationPickerMap lat={lat} lng={lng} onLocationSelect={handleLocationSelect} />
+              </Box>
+
+              {/* Auto-filled & Synchronized Address Fields */}
               <Grid container spacing={2} sx={{ mb: 3 }}>
                 <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Street / Road"
-                    value={street}
-                    onChange={(e) => setStreet(e.target.value)}
-                  />
+                  <TextField fullWidth size="small" label="Street / Road" value={street} onChange={(e) => setStreet(e.target.value)} />
                 </Grid>
                 <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Area / Landmark"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                  />
+                  <TextField fullWidth size="small" label="Area / Landmark" value={area} onChange={(e) => setArea(e.target.value)} />
                 </Grid>
                 <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="City"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                  />
+                  <TextField fullWidth size="small" label="City" value={city} onChange={(e) => setCity(e.target.value)} />
                 </Grid>
                 <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="State"
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                  />
+                  <TextField fullWidth size="small" label="State" value={state} onChange={(e) => setState(e.target.value)} />
                 </Grid>
                 <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Pincode"
-                    value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                  />
+                  <TextField fullWidth size="small" label="Pincode" value={pincode} onChange={(e) => setPincode(e.target.value)} />
                 </Grid>
               </Grid>
 
@@ -494,166 +435,45 @@ export const ReportIssuePage: React.FC = () => {
                 size="large"
                 fullWidth
                 disabled={loading}
-                sx={{
-                  py: 1.5,
-                  borderRadius: 2,
-                  fontWeight: 700,
-                  textTransform: 'none',
-                  fontSize: '1.1rem',
-                }}
+                sx={{ py: 1.5, borderRadius: 3, fontWeight: 800, bgcolor: '#2563EB', '&:hover': { bgcolor: '#1D4ED8' } }}
               >
-                {loading ? <CircularProgress size={26} color="inherit" /> : 'Submit Complaint'}
+                {loading ? <CircularProgress size={24} color="inherit" /> : 'Submit Complaint to Municipality'}
               </Button>
             </form>
           </Paper>
         </Grid>
 
-        {/* Right Column: AI Live Preview & Duplicate Banner */}
+        {/* Right Column: AI Triage Preview */}
         <Grid item xs={12} md={5}>
-          <Stack spacing={3}>
-            {/* AI Analysis Preview Card */}
-            <Card
-              elevation={3}
-              sx={{
-                borderRadius: 3,
-                border: '1px solid #e0e0e0',
-                background: 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)',
-              }}
-            >
-              <CardContent>
-                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                  <Sparkles size={24} color="#1976d2" style={{ marginRight: 8 }} />
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                    AI Analysis Preview
-                  </Typography>
-                  {aiLoading && <CircularProgress size={20} sx={{ ml: 'auto' }} />}
-                </Box>
+          <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid', borderColor: 'divider', bgcolor: '#1E293B', color: '#FFFFFF' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+              <Sparkles size={22} color="#60A5FA" />
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                AI Triage Prediction
+              </Typography>
+            </Box>
 
-                <Divider sx={{ mb: 2 }} />
+            <Typography variant="body2" sx={{ color: '#94A3B8', mb: 3 }}>
+              CivicVision AI automatically routes your report to the correct department and assigns priority.
+            </Typography>
 
-                <Grid container spacing={2}>
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="textSecondary">
-                      Category Match
-                    </Typography>
-                    <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                      {category.replace('_', ' ')}
-                    </Typography>
-                  </Grid>
-
-                  <Grid item xs={6}>
-                    <Typography variant="caption" color="textSecondary">
-                      Confidence
-                    </Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <Chip
-                        label={`${aiPreview.confidence}%`}
-                        color="success"
-                        size="small"
-                        sx={{ fontWeight: 700 }}
-                      />
-                    </Box>
-                  </Grid>
-
-                  <Grid item xs={12}>
-                    <Typography variant="caption" color="textSecondary">
-                      Recommended Department
-                    </Typography>
-                    <Paper
-                      elevation={0}
-                      sx={{ p: 1.5, bgcolor: '#fff', borderRadius: 2, mt: 0.5, border: '1px solid #bbdefb' }}
-                    >
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Building2 size={18} color="#1565c0" />
-                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#1565c0' }}>
-                          {aiPreview.department}
-                        </Typography>
-                      </Box>
-                    </Paper>
-                  </Grid>
-
-                  <Grid item xs={12}>
-                    <Typography variant="caption" color="textSecondary">
-                      Estimated Resolution & Priority
-                    </Typography>
-                    <Paper
-                      elevation={0}
-                      sx={{ p: 1.5, bgcolor: '#fff', borderRadius: 2, mt: 0.5, border: '1px solid #c8e6c9' }}
-                    >
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Chip
-                          label={`${aiPreview.priority} PRIORITY`}
-                          color={aiPreview.priority === 'HIGH' ? 'error' : 'warning'}
-                          size="small"
-                          sx={{ fontWeight: 700 }}
-                        />
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                          <Clock size={16} color="#2e7d32" />
-                          <Typography variant="body2" sx={{ fontWeight: 700, color: '#2e7d32' }}>
-                            ~{aiPreview.estimatedDays} Days Resolution
-                          </Typography>
-                        </Box>
-                      </Box>
-                    </Paper>
-                  </Grid>
-                </Grid>
-              </CardContent>
-            </Card>
-
-            {/* Duplicate Match Card */}
-            {duplicateMatch?.found && (
-              <Card
-                elevation={4}
-                sx={{ borderRadius: 3, border: '2px solid #ff9800', bgcolor: '#fff3e0' }}
-              >
-                <CardContent>
-                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                    <AlertTriangle size={22} color="#e65100" style={{ marginRight: 8 }} />
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#e65100' }}>
-                      Possible Duplicate Complaint Found!
-                    </Typography>
-                  </Box>
-
-                  <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-                    An existing complaint at this location has a <strong>{duplicateMatch.similarity}% match</strong>.
-                  </Typography>
-
-                  <Paper elevation={0} sx={{ p: 1.5, bgcolor: '#fff', borderRadius: 2, mb: 2 }}>
-                    <Typography variant="body2">
-                      <strong>Ticket:</strong> {duplicateMatch.ticketNumber}
-                    </Typography>
-                    <Typography variant="body2">
-                      <strong>Status:</strong> {duplicateMatch.status}
-                    </Typography>
-                    <Typography variant="body2">
-                      <strong>Location:</strong> {duplicateMatch.location}
-                    </Typography>
-                  </Paper>
-
-                  <Stack spacing={1.5}>
-                    <Button
-                      variant="contained"
-                      color="warning"
-                      startIcon={<ThumbsUp size={18} />}
-                      onClick={handleSupportExisting}
-                      disabled={loading}
-                      fullWidth
-                    >
-                      Support Existing Complaint
-                    </Button>
-                    <Button
-                      variant="outlined"
-                      color="inherit"
-                      onClick={() => setDuplicateMatch(null)}
-                      fullWidth
-                    >
-                      Continue New Complaint
-                    </Button>
-                  </Stack>
-                </CardContent>
-              </Card>
-            )}
-          </Stack>
+            <Stack spacing={2}>
+              <Box>
+                <Typography variant="caption" sx={{ color: '#94A3B8' }}>ALLOCATED DEPARTMENT</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 700, color: '#60A5FA' }}>{aiPreview.department}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="caption" sx={{ color: '#94A3B8' }}>PRIORITY LEVEL</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 700, color: aiPreview.priority === 'HIGH' ? '#EF4444' : '#F59E0B' }}>
+                  {aiPreview.priority} (SLA: {aiPreview.estimatedDays} Days)
+                </Typography>
+              </Box>
+              <Box>
+                <Typography variant="caption" sx={{ color: '#94A3B8' }}>AI CONFIDENCE SCORE</Typography>
+                <Typography variant="body1" sx={{ fontWeight: 700, color: '#34D399' }}>{aiPreview.confidence}% Match</Typography>
+              </Box>
+            </Stack>
+          </Paper>
         </Grid>
       </Grid>
     </Container>

@@ -465,67 +465,32 @@ export const LoginPage: React.FC = () => {
                     {loading ? <CircularProgress size={24} color="inherit" /> : 'Sign In'}
                   </Button>
 
-                  {/* 6. Prominent "Create Citizen Account" Button */}
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    size="large"
-                    onClick={() => navigate('/register')}
-                    sx={{
-                      py: 1.4,
-                      borderRadius: 2.5,
-                      fontWeight: 700,
-                      textTransform: 'none',
-                      fontSize: '0.95rem',
-                      borderColor: '#2563EB',
-                      color: '#2563EB',
-                      '&:hover': {
-                        borderColor: '#1D4ED8',
-                        bgcolor: '#EFF6FF',
-                      },
-                    }}
-                  >
-                    Create Citizen Account
-                  </Button>
+                  {/* 6. Role-aware "Create Citizen Account" Button (Citizen Only) */}
+                  {selectedRole === 'CITIZEN' && (
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      size="large"
+                      onClick={() => navigate('/register')}
+                      sx={{
+                        py: 1.4,
+                        borderRadius: 2.5,
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        fontSize: '0.95rem',
+                        borderColor: '#2563EB',
+                        color: '#2563EB',
+                        '&:hover': {
+                          borderColor: '#1D4ED8',
+                          bgcolor: '#EFF6FF',
+                        },
+                      }}
+                    >
+                      Create Citizen Account
+                    </Button>
+                  )}
                 </Stack>
               </form>
-
-              {/* 7. Three Simple Feature Cards */}
-              <Box sx={{ mt: 4 }}>
-                <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 700, mb: 1.5, display: 'block', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                  Municipal Service Portal Highlights
-                </Typography>
-                <Grid container spacing={1.5}>
-                  {[
-                    { title: 'Report Civic Issues', desc: 'Potholes, garbage, lights & leaks', icon: <FileText size={18} color="#2563EB" /> },
-                    { title: 'Track Complaint Status', desc: 'Real-time officer resolution updates', icon: <Clock size={18} color="#2563EB" /> },
-                    { title: 'AI-Powered Resolution', desc: 'Automated triage & department routing', icon: <Cpu size={18} color="#2563EB" /> },
-                  ].map((feat, i) => (
-                    <Grid item xs={12} sm={4} key={i}>
-                      <Paper
-                        elevation={0}
-                        sx={{
-                          p: 1.5,
-                          borderRadius: 2.5,
-                          bgcolor: '#F8FAFC',
-                          border: '1px solid #E2E8F0',
-                          height: '100%',
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                          {feat.icon}
-                          <Typography variant="body2" sx={{ fontWeight: 700, color: '#1E293B', fontSize: '0.82rem' }}>
-                            {feat.title}
-                          </Typography>
-                        </Box>
-                        <Typography variant="caption" sx={{ color: '#64748B', display: 'block', lineHeight: 1.3 }}>
-                          {feat.desc}
-                        </Typography>
-                      </Paper>
-                    </Grid>
-                  ))}
-                </Grid>
-              </Box>
             </Box>
           </Grid>
         </Grid>

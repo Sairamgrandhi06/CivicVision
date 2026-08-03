@@ -11,5 +11,6 @@ import java.util.UUID;
 @Repository
 public interface OtpVerificationRepository extends JpaRepository<OtpVerification, UUID> {
     Optional<OtpVerification> findTopByEmailAndIsVerifiedFalseOrderByCreatedAtDesc(String email);
+    List<OtpVerification> findByEmailAndIsVerifiedFalse(String email);
     List<OtpVerification> findByEmail(String email);
 }

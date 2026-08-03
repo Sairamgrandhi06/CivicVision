@@ -22,6 +22,8 @@ export interface ComplaintLocation {
 export interface Complaint {
   id: string;
   ticketNumber: string;
+  title?: string;
+  description?: string;
   citizenId: string;
   citizenName?: string;
   category: CategoryEnum;

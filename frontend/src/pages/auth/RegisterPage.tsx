@@ -32,19 +32,49 @@ import {
   Timer,
 } from 'lucide-react';
 import { authService } from '../../services/authService';
+import { OtpVerificationSection } from '../../components/auth/OtpVerificationSection';
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 30;
+
+/* ─────────────── Keyframe animation for OTP error shake ─────────────── */
+const shakeKeyframes = `
+@keyframes otpShake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}
+`;
+
+if (typeof document !== 'undefined' && !document.getElementById('otp-shake-style')) {
+  const styleEl = document.createElement('style');
+  styleEl.id = 'otp-shake-style';
+  styleEl.innerHTML = shakeKeyframes;
+  document.head.appendChild(styleEl);
+}
 
 /* ─────────────── 6-Digit Individual OTP Input ─────────────── */
 const OtpDigitInputs: React.FC<{
   value: string;
   onChange: (val: string) => void;
   disabled?: boolean;
-}> = ({ value, onChange, disabled }) => {
+  isError?: boolean;
+}> = ({ value, onChange, disabled, isError }) => {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  const digits = value.padEnd(OTP_LENGTH, '').split('').slice(0, OTP_LENGTH);
+  // Always create an array of 6 elements regardless of value length
+  const digitsArray = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] || '');
+
+  useEffect(() => {
+    // Auto focus first input box on mount
+    const timer = setTimeout(() => {
+      inputRefs.current[0]?.focus();
+    }, 100);
+    return () => clearTimeout(timer);
+  }, []);
 
   const focusInput = (idx: number) => {
     if (idx >= 0 && idx < OTP_LENGTH) {
@@ -52,28 +82,46 @@ const OtpDigitInputs: React.FC<{
     }
   };
 
-  const handleChange = (idx: number, char: string) => {
-    if (!/^\d?$/.test(char)) return;
-    const arr = [...digits];
-    arr[idx] = char;
-    const newVal = arr.join('').replace(/\s/g, '');
-    onChange(newVal);
-    if (char && idx < OTP_LENGTH - 1) {
+  const handleChange = (idx: number, inputVal: string) => {
+    const cleanDigits = inputVal.replace(/\D/g, '');
+
+    // Handle pasting or typing multiple digits at once
+    if (cleanDigits.length > 1) {
+      const pasted = cleanDigits.slice(0, OTP_LENGTH);
+      onChange(pasted);
+      focusInput(Math.min(pasted.length, OTP_LENGTH - 1));
+      return;
+    }
+
+    const newChar = cleanDigits.slice(-1);
+    const updated = [...digitsArray];
+    updated[idx] = newChar;
+
+    const combined = updated.join('');
+    onChange(combined);
+
+    if (newChar && idx < OTP_LENGTH - 1) {
       focusInput(idx + 1);
     }
   };
 
   const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Backspace') {
-      if (!digits[idx] && idx > 0) {
+      e.preventDefault();
+      const updated = [...digitsArray];
+      if (updated[idx]) {
+        updated[idx] = '';
+        onChange(updated.join(''));
+      } else if (idx > 0) {
+        updated[idx - 1] = '';
+        onChange(updated.join(''));
         focusInput(idx - 1);
       }
-      const arr = [...digits];
-      arr[idx] = '';
-      onChange(arr.join('').replace(/\s/g, ''));
     } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
       focusInput(idx - 1);
     } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
       focusInput(idx + 1);
     }
   };
@@ -82,49 +130,77 @@ const OtpDigitInputs: React.FC<{
     e.preventDefault();
     const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH);
     onChange(pasted);
-    focusInput(Math.min(pasted.length, OTP_LENGTH - 1));
+    if (pasted.length > 0) {
+      focusInput(Math.min(pasted.length, OTP_LENGTH - 1));
+    }
   };
 
   return (
-    <Box sx={{ display: 'flex', gap: { xs: 1, sm: 1.5 }, justifyContent: 'center' }}>
-      {digits.map((d, idx) => (
-        <Box
-          key={idx}
-          sx={{
-            width: { xs: 44, sm: 52 },
-            height: { xs: 52, sm: 60 },
-          }}
-        >
-          <input
-            ref={(el) => { inputRefs.current[idx] = el; }}
-            type="text"
-            inputMode="numeric"
-            maxLength={1}
-            value={d.trim()}
-            disabled={disabled}
-            onChange={(e) => handleChange(idx, e.target.value)}
-            onKeyDown={(e) => handleKeyDown(idx, e)}
-            onPaste={handlePaste}
-            onFocus={(e) => e.target.select()}
-            style={{
-              width: '100%',
-              height: '100%',
-              textAlign: 'center',
-              fontSize: '1.5rem',
-              fontWeight: 800,
-              fontFamily: "'Inter', monospace",
-              border: d.trim() ? '2px solid #2563EB' : '2px solid #CBD5E1',
-              borderRadius: 12,
-              outline: 'none',
-              background: d.trim() ? '#EFF6FF' : '#F8FAFC',
-              color: '#1E293B',
-              transition: 'all 0.2s ease',
-              caretColor: '#2563EB',
+    <Box
+      sx={{
+        display: 'flex',
+        gap: { xs: 1, sm: 1.5 },
+        justifyContent: 'center',
+        animation: isError ? 'otpShake 0.4s ease-in-out' : 'none',
+      }}
+    >
+      {digitsArray.map((d, idx) => {
+        const hasChar = Boolean(d && d.trim());
+        let borderColor = '#CBD5E1';
+        let bgColor = '#F8FAFC';
+
+        if (isError) {
+          borderColor = '#EF4444';
+          bgColor = '#FEF2F2';
+        } else if (hasChar) {
+          borderColor = '#2563EB';
+          bgColor = '#EFF6FF';
+        }
+
+        return (
+          <Box
+            key={idx}
+            sx={{
+              width: { xs: 44, sm: 52 },
+              height: { xs: 52, sm: 60 },
             }}
-            aria-label={`OTP digit ${idx + 1}`}
-          />
-        </Box>
-      ))}
+          >
+            <input
+              ref={(el) => { inputRefs.current[idx] = el; }}
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={d}
+              disabled={disabled}
+              onChange={(e) => handleChange(idx, e.target.value)}
+              onKeyDown={(e) => handleKeyDown(idx, e)}
+              onPaste={handlePaste}
+              onFocus={(e) => e.target.select()}
+              style={{
+                width: '100%',
+                height: '100%',
+                textAlign: 'center',
+                fontSize: '1.5rem',
+                fontWeight: 800,
+                fontFamily: "'Inter', monospace",
+                border: `2px solid ${borderColor}`,
+                borderRadius: 12,
+                outline: 'none',
+                background: bgColor,
+                color: isError ? '#991B1B' : '#1E293B',
+                transition: 'all 0.2s ease',
+                caretColor: '#2563EB',
+                boxShadow: isError
+                  ? '0 0 0 3px rgba(239, 68, 68, 0.15)'
+                  : hasChar
+                  ? '0 0 0 3px rgba(37, 99, 235, 0.1)'
+                  : 'none',
+              }}
+              aria-label={`OTP digit ${idx + 1}`}
+            />
+          </Box>
+        );
+      })}
     </Box>
   );
 };
@@ -190,7 +266,7 @@ export const RegisterPage: React.FC = () => {
 
   // OTP State
   const [otpCode, setOtpCode] = useState('');
-  const [generatedOtpHint, setGeneratedOtpHint] = useState<string | null>(null);
+  const [isOtpError, setIsOtpError] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // UI Feedback State
@@ -214,6 +290,7 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    setIsOtpError(false);
 
     if (!fullName.trim()) {
       setError('Full Name is required');
@@ -238,8 +315,7 @@ export const RegisterPage: React.FC = () => {
 
     try {
       setLoading(true);
-      const otp = await authService.sendRegistrationOtp(email.trim());
-      setGeneratedOtpHint(otp);
+      await authService.sendRegistrationOtp(email.trim());
       setOtpCode('');
       setStep(2);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
@@ -255,13 +331,13 @@ export const RegisterPage: React.FC = () => {
   const handleResendOtp = async () => {
     if (resendCooldown > 0) return;
     setError(null);
+    setIsOtpError(false);
     try {
       setLoading(true);
-      const otp = await authService.sendRegistrationOtp(email.trim());
-      setGeneratedOtpHint(otp);
+      await authService.sendRegistrationOtp(email.trim());
       setOtpCode('');
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
-      setSuccessMsg(`A new 6-Digit OTP has been sent to ${email.trim()}`);
+      setSuccessMsg('OTP resent successfully.');
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to resend OTP.');
     } finally {
@@ -273,9 +349,13 @@ export const RegisterPage: React.FC = () => {
   const handleVerifyAndRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setIsOtpError(false);
 
-    if (!otpCode.trim() || otpCode.trim().length !== OTP_LENGTH) {
-      setError(`Please enter a valid ${OTP_LENGTH}-digit OTP code.`);
+    const combinedOtp = otpCode.trim();
+
+    if (!combinedOtp || combinedOtp.length !== OTP_LENGTH) {
+      setError(`Please enter all ${OTP_LENGTH} digits of your OTP.`);
+      setIsOtpError(true);
       return;
     }
 
@@ -287,15 +367,21 @@ export const RegisterPage: React.FC = () => {
         phoneNumber,
         password,
         address,
-        otpCode: otpCode.trim(),
+        otpCode: combinedOtp,
       });
 
-      setSuccessMsg('Account created successfully! Redirecting to Login...');
+      setSuccessMsg('Account created successfully.');
       setTimeout(() => {
         navigate('/login');
-      }, 1500);
+      }, 2000);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Invalid or expired OTP. Please try again.');
+      setIsOtpError(true);
+      const errMsg = err?.response?.data?.message || err?.message || '';
+      if (errMsg.toLowerCase().includes('expire')) {
+        setError('OTP expired. Please resend OTP.');
+      } else {
+        setError('Invalid OTP');
+      }
     } finally {
       setLoading(false);
     }
@@ -468,7 +554,7 @@ export const RegisterPage: React.FC = () => {
               <Typography variant="body2" sx={{ color: '#64748B', mb: 3 }}>
                 {step === 1
                   ? 'Fill out your personal details to receive your 6-digit verification code.'
-                  : `Enter the 6-digit OTP sent to ${email}`}
+                  : 'Enter the 6-digit verification code sent to your email.'}
               </Typography>
 
               {error && (
@@ -649,96 +735,20 @@ export const RegisterPage: React.FC = () => {
 
               {/* STEP 2: OTP Verification Form */}
               {step === 2 && (
-                <form onSubmit={handleVerifyAndRegister}>
-                  <Stack spacing={3}>
-                    {/* Dev OTP Hint */}
-                    {generatedOtpHint && (
-                      <Paper
-                        elevation={0}
-                        sx={{ p: 2, bgcolor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 2.5 }}
-                      >
-                        <Typography variant="caption" sx={{ color: '#1E40AF', fontWeight: 700, display: 'block' }}>
-                          🔑 Development OTP Hint:
-                        </Typography>
-                        <Typography variant="body1" sx={{ fontWeight: 800, color: '#1E3A8A', fontFamily: 'monospace' }}>
-                          Your 6-Digit Verification Code is: [{generatedOtpHint}]
-                        </Typography>
-                        <Typography variant="caption" color="textSecondary">
-                          Valid for 5 minutes. (Stored in PostgreSQL `otp_verifications`)
-                        </Typography>
-                      </Paper>
-                    )}
-
-                    {/* OTP Input Label */}
-                    <Box>
-                      <Typography
-                        variant="caption"
-                        sx={{ color: '#334155', fontWeight: 700, mb: 2, display: 'block', textAlign: 'center' }}
-                      >
-                        Enter 6-Digit OTP Code
-                      </Typography>
-
-                      {/* 6 Individual Digit Boxes */}
-                      <OtpDigitInputs
-                        value={otpCode}
-                        onChange={setOtpCode}
-                        disabled={loading}
-                      />
-                    </Box>
-
-                    {/* Countdown Timer */}
-                    {resendCooldown > 0 && (
-                      <CountdownTimer seconds={resendCooldown} total={RESEND_COOLDOWN_SECONDS} />
-                    )}
-
-                    {/* Verify Button */}
-                    <Button
-                      type="submit"
-                      variant="contained"
-                      size="large"
-                      fullWidth
-                      disabled={loading || otpCode.length !== OTP_LENGTH}
-                      endIcon={!loading && <ShieldCheck size={20} />}
-                      sx={{
-                        py: 1.6,
-                        borderRadius: 2.5,
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        fontSize: '1.05rem',
-                        bgcolor: '#2563EB',
-                        '&:hover': { bgcolor: '#1D4ED8' },
-                        '&.Mui-disabled': {
-                          bgcolor: '#94A3B8',
-                          color: '#fff',
-                        },
-                      }}
-                    >
-                      {loading ? <CircularProgress size={24} color="inherit" /> : 'Verify OTP & Create Account'}
-                    </Button>
-
-                    {/* Edit / Resend actions */}
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Button
-                        variant="text"
-                        onClick={() => { setStep(1); setError(null); setSuccessMsg(null); }}
-                        startIcon={<ArrowLeft size={16} />}
-                        sx={{ textTransform: 'none', color: '#64748B' }}
-                      >
-                        Edit Information
-                      </Button>
-
-                      <Button
-                        variant="text"
-                        onClick={handleResendOtp}
-                        disabled={resendCooldown > 0 || loading}
-                        startIcon={<RotateCcw size={16} />}
-                        sx={{ textTransform: 'none', fontWeight: 600, color: '#2563EB' }}
-                      >
-                        {resendCooldown > 0 ? `Resend OTP (${resendCooldown}s)` : 'Resend OTP'}
-                      </Button>
-                    </Box>
-                  </Stack>
-                </form>
+                <OtpVerificationSection
+                  otpCode={otpCode}
+                  setOtpCode={setOtpCode}
+                  onSubmit={handleVerifyAndRegister}
+                  onResend={handleResendOtp}
+                  resendCooldown={resendCooldown}
+                  loading={loading}
+                  error={error}
+                  setError={setError}
+                  isOtpError={isOtpError}
+                  setIsOtpError={setIsOtpError}
+                  submitButtonText="Verify OTP & Create Account"
+                  onBack={() => { setStep(1); setError(null); setSuccessMsg(null); }}
+                />
               )}
             </Box>
           </Grid>

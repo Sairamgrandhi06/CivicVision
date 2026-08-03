@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
@@ -83,13 +84,22 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("Email address is already registered");
         }
 
+        // Invalidate previous unverified OTPs for this email so only the latest OTP is active
+        List<OtpVerification> previousOtps = otpVerificationRepository.findByEmailAndIsVerifiedFalse(cleanEmail);
+        for (OtpVerification prev : previousOtps) {
+            prev.setIsVerified(true);
+        }
+        if (!previousOtps.isEmpty()) {
+            otpVerificationRepository.saveAll(previousOtps);
+        }
+
         String otpCode = String.format("%06d", new Random().nextInt(1000000));
         OffsetDateTime expiry = OffsetDateTime.now().plusMinutes(5);
 
         OtpVerification otp = new OtpVerification(cleanEmail, otpCode, expiry);
         otpVerificationRepository.save(otp);
 
-        log.info("SECURITY TELEMETRY: 6-Digit OTP [{}] generated for email [{}] with 5-minute expiry", otpCode, cleanEmail);
+        log.info("SECURITY TELEMETRY: 6-Digit OTP [{}] generated & saved in DB for email [{}] with 5-minute expiry", otpCode, cleanEmail);
         emailService.sendOtpEmail(cleanEmail, otpCode);
         return otpCode;
     }
@@ -98,25 +108,42 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public UserResponse register(RegisterRequest request) {
         String cleanEmail = request.getEmail().trim().toLowerCase();
+        String receivedOtp = request.getOtpCode() != null ? request.getOtpCode().trim() : "";
+
+        log.info("OTP VERIFICATION ATTEMPT: Email [{}], Frontend OTP Received: [{}]", cleanEmail, receivedOtp);
+
         if (userRepository.existsByEmailAndIsDeletedFalse(cleanEmail)) {
             throw new RuntimeException("Email address is already registered");
         }
 
-        if (request.getOtpCode() != null && !request.getOtpCode().isBlank()) {
-            OtpVerification otp = otpVerificationRepository.findTopByEmailAndIsVerifiedFalseOrderByCreatedAtDesc(cleanEmail)
-                    .orElseThrow(() -> new RuntimeException("No OTP verification request found for " + cleanEmail));
-
-            if (otp.getExpiresAt().isBefore(OffsetDateTime.now())) {
-                throw new RuntimeException("OTP has expired. Please request a new 6-digit OTP.");
-            }
-
-            if (!otp.getOtpCode().equals(request.getOtpCode().trim())) {
-                throw new RuntimeException("Invalid 6-digit OTP code entered. Please check and try again.");
-            }
-
-            otp.setIsVerified(true);
-            otpVerificationRepository.save(otp);
+        if (receivedOtp.isEmpty()) {
+            throw new RuntimeException("OTP is required");
         }
+
+        OtpVerification otp = otpVerificationRepository.findTopByEmailAndIsVerifiedFalseOrderByCreatedAtDesc(cleanEmail)
+                .orElseThrow(() -> {
+                    log.warn("OTP VERIFICATION FAILED: No active OTP record found in DB for Email [{}]", cleanEmail);
+                    return new RuntimeException("Invalid OTP");
+                });
+
+        String storedOtp = otp.getOtpCode() != null ? otp.getOtpCode().trim() : "";
+
+        log.info("OTP COMPARISON BEFORE VALIDATION -> Email: [{}], Frontend OTP: [{}], DB Stored OTP: [{}] (Created: {}, Expires: {}, Verified: {})",
+                cleanEmail, receivedOtp, storedOtp, otp.getCreatedAt(), otp.getExpiresAt(), otp.getIsVerified());
+
+        if (otp.getExpiresAt().isBefore(OffsetDateTime.now())) {
+            log.warn("OTP VERIFICATION FAILED: OTP expired for Email [{}] (Expired at: {})", cleanEmail, otp.getExpiresAt());
+            throw new RuntimeException("OTP expired. Please resend OTP.");
+        }
+
+        if (!storedOtp.equals(receivedOtp)) {
+            log.warn("OTP VERIFICATION FAILED: Code mismatch for Email [{}]. Received: [{}], Stored DB: [{}]", cleanEmail, receivedOtp, storedOtp);
+            throw new RuntimeException("Invalid OTP");
+        }
+
+        otp.setIsVerified(true);
+        otpVerificationRepository.save(otp);
+        log.info("OTP VERIFICATION SUCCESS: OTP [{}] verified successfully for Email [{}]", receivedOtp, cleanEmail);
 
         User user = User.builder()
                 .email(cleanEmail)
@@ -149,6 +176,15 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("No account found with email: " + cleanEmail);
         }
 
+        // Invalidate previous unverified OTPs for this email
+        List<OtpVerification> previousOtps = otpVerificationRepository.findByEmailAndIsVerifiedFalse(cleanEmail);
+        for (OtpVerification prev : previousOtps) {
+            prev.setIsVerified(true);
+        }
+        if (!previousOtps.isEmpty()) {
+            otpVerificationRepository.saveAll(previousOtps);
+        }
+
         String otpCode = String.format("%06d", new Random().nextInt(1000000));
         OffsetDateTime expiry = OffsetDateTime.now().plusMinutes(5);
 
@@ -164,16 +200,23 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void resetPassword(ForgotPasswordRequest request) {
         String cleanEmail = request.getEmail().trim().toLowerCase();
+        String receivedOtp = request.getOtpCode() != null ? request.getOtpCode().trim() : "";
+
+        log.info("RESET PASSWORD VERIFICATION ATTEMPT: Email [{}], Frontend OTP Received: [{}]", cleanEmail, receivedOtp);
 
         OtpVerification otp = otpVerificationRepository.findTopByEmailAndIsVerifiedFalseOrderByCreatedAtDesc(cleanEmail)
-                .orElseThrow(() -> new RuntimeException("No OTP verification request found for " + cleanEmail));
+                .orElseThrow(() -> new RuntimeException("Invalid OTP"));
+
+        String storedOtp = otp.getOtpCode() != null ? otp.getOtpCode().trim() : "";
+
+        log.info("RESET PASSWORD OTP COMPARISON -> Email: [{}], Frontend OTP: [{}], DB Stored OTP: [{}]", cleanEmail, receivedOtp, storedOtp);
 
         if (otp.getExpiresAt().isBefore(OffsetDateTime.now())) {
-            throw new RuntimeException("OTP has expired. Please request a new 6-digit OTP.");
+            throw new RuntimeException("OTP expired. Please resend OTP.");
         }
 
-        if (!otp.getOtpCode().equals(request.getOtpCode().trim())) {
-            throw new RuntimeException("Invalid 6-digit OTP code entered. Please check and try again.");
+        if (!storedOtp.equals(receivedOtp)) {
+            throw new RuntimeException("Invalid OTP");
         }
 
         otp.setIsVerified(true);

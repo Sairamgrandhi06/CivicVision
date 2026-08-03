@@ -30,8 +30,8 @@ public class AuthController {
 
     @PostMapping({"/send-registration-otp", "/register/send-otp"})
     public ResponseEntity<ApiResponse<String>> sendOtp(@RequestParam String email) {
-        String otp = authService.sendRegistrationOtp(email);
-        return ResponseEntity.ok(ApiResponse.success("6-Digit OTP sent successfully to " + email, otp));
+        authService.sendRegistrationOtp(email);
+        return ResponseEntity.ok(ApiResponse.success("6-Digit OTP sent successfully to " + email, null));
     }
 
     @PostMapping({"/verify-registration-otp", "/register"})
@@ -48,8 +48,8 @@ public class AuthController {
 
     @PostMapping({"/send-reset-otp", "/forgot-password/send-otp"})
     public ResponseEntity<ApiResponse<String>> sendForgotPasswordOtp(@RequestParam String email) {
-        String otp = authService.sendForgotPasswordOtp(email);
-        return ResponseEntity.ok(ApiResponse.success("6-Digit OTP sent successfully to " + email, otp));
+        authService.sendForgotPasswordOtp(email);
+        return ResponseEntity.ok(ApiResponse.success("6-Digit OTP sent successfully to " + email, null));
     }
 
     @PostMapping({"/reset-password", "/forgot-password/reset"})
