@@ -13,6 +13,7 @@ import com.civicvision.auth.security.UserPrincipal;
 import com.civicvision.auth.service.AuthService;
 import com.civicvision.auth.entity.OtpVerification;
 import com.civicvision.auth.repository.OtpVerificationRepository;
+import com.civicvision.common.service.EmailService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -35,17 +36,20 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final EmailService emailService;
 
     public AuthServiceImpl(UserRepository userRepository,
                            OtpVerificationRepository otpVerificationRepository,
                            PasswordEncoder passwordEncoder,
                            JwtService jwtService,
-                           AuthenticationManager authenticationManager) {
+                           AuthenticationManager authenticationManager,
+                           EmailService emailService) {
         this.userRepository = userRepository;
         this.otpVerificationRepository = otpVerificationRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
+        this.emailService = emailService;
     }
 
     @Override
@@ -86,6 +90,7 @@ public class AuthServiceImpl implements AuthService {
         otpVerificationRepository.save(otp);
 
         log.info("SECURITY TELEMETRY: 6-Digit OTP [{}] generated for email [{}] with 5-minute expiry", otpCode, cleanEmail);
+        emailService.sendOtpEmail(cleanEmail, otpCode);
         return otpCode;
     }
 
@@ -151,6 +156,7 @@ public class AuthServiceImpl implements AuthService {
         otpVerificationRepository.save(otp);
 
         log.info("SECURITY TELEMETRY: Forgot-Password OTP [{}] generated for email [{}] with 5-minute expiry", otpCode, cleanEmail);
+        emailService.sendOtpEmail(cleanEmail, otpCode);
         return otpCode;
     }
 

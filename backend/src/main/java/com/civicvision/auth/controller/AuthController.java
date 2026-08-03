@@ -28,13 +28,13 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success("Authentication successful", response));
     }
 
-    @PostMapping("/register/send-otp")
+    @PostMapping({"/send-registration-otp", "/register/send-otp"})
     public ResponseEntity<ApiResponse<String>> sendOtp(@RequestParam String email) {
         String otp = authService.sendRegistrationOtp(email);
         return ResponseEntity.ok(ApiResponse.success("6-Digit OTP sent successfully to " + email, otp));
     }
 
-    @PostMapping("/register")
+    @PostMapping({"/verify-registration-otp", "/register"})
     public ResponseEntity<ApiResponse<UserResponse>> register(@Valid @RequestBody RegisterRequest request) {
         UserResponse response = authService.register(request);
         return ResponseEntity.ok(ApiResponse.success("User registered successfully", response));
@@ -46,13 +46,13 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success("Current user profile retrieved", response));
     }
 
-    @PostMapping("/forgot-password/send-otp")
+    @PostMapping({"/send-reset-otp", "/forgot-password/send-otp"})
     public ResponseEntity<ApiResponse<String>> sendForgotPasswordOtp(@RequestParam String email) {
         String otp = authService.sendForgotPasswordOtp(email);
         return ResponseEntity.ok(ApiResponse.success("6-Digit OTP sent successfully to " + email, otp));
     }
 
-    @PostMapping("/forgot-password/reset")
+    @PostMapping({"/reset-password", "/forgot-password/reset"})
     public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         authService.resetPassword(request);
         return ResponseEntity.ok(ApiResponse.success("Password has been reset successfully", null));

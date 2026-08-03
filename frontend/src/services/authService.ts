@@ -8,12 +8,12 @@ export const authService = {
   },
 
   sendRegistrationOtp: async (email: string): Promise<string> => {
-    const res = await apiClient.post<ApiResponse<string>>(`/auth/register/send-otp?email=${encodeURIComponent(email)}`);
+    const res = await apiClient.post<ApiResponse<string>>(`/auth/send-registration-otp?email=${encodeURIComponent(email)}`);
     return res.data.data;
   },
 
   register: async (payload: { email: string; password: string; fullName: string; phoneNumber?: string; otpCode?: string; address?: string }): Promise<User> => {
-    const res = await apiClient.post<ApiResponse<User>>('/auth/register', payload);
+    const res = await apiClient.post<ApiResponse<User>>('/auth/verify-registration-otp', payload);
     return res.data.data;
   },
 
@@ -23,12 +23,12 @@ export const authService = {
   },
 
   sendForgotPasswordOtp: async (email: string): Promise<string> => {
-    const res = await apiClient.post<ApiResponse<string>>(`/auth/forgot-password/send-otp?email=${encodeURIComponent(email)}`);
+    const res = await apiClient.post<ApiResponse<string>>(`/auth/send-reset-otp?email=${encodeURIComponent(email)}`);
     return res.data.data;
   },
 
   resetPassword: async (payload: { email: string; otpCode: string; newPassword: string }): Promise<string> => {
-    const res = await apiClient.post<ApiResponse<string>>('/auth/forgot-password/reset', payload);
+    const res = await apiClient.post<ApiResponse<string>>('/auth/reset-password', payload);
     return res.data.message;
   },
 };
