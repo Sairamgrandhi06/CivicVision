@@ -1,0 +1,9 @@
+{
+  "short_name": "CivicVision",
+  "name": "CivicVision AI - Citizen Grievance Portal",
+  "icons": [],
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#0F172A",
+  "background_color": "#0F172A"
+}

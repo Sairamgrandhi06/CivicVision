@@ -1,0 +1,34 @@
+# Node
+node_modules/
+dist/
+.env
+.env.local
+
+# Java / Maven
+target/
+*.jar
+*.war
+*.class
+.settings/
+.project
+.classpath
+
+# AI service
+ai-service/__pycache__/
+ai-service/*.pyc
+ai-service/.env
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker/*.log
+
+# Logs
+*.log
