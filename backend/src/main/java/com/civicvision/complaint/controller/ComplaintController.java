@@ -49,8 +49,8 @@ public class ComplaintController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<ComplaintResponse>> getComplaintById(@PathVariable UUID id) {
-        ComplaintResponse response = complaintService.getComplaintById(id);
+    public ResponseEntity<ApiResponse<ComplaintResponse>> getComplaintById(@PathVariable String id) {
+        ComplaintResponse response = complaintService.getComplaintByIdOrIdentifier(id);
         return ResponseEntity.ok(ApiResponse.success("Complaint details retrieved", response));
     }
 

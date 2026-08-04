@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Outlet } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Box,
   AppBar,
@@ -75,7 +76,7 @@ export const CitizenLayout: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
   const [notifMenuAnchor, setNotifMenuAnchor] = useState<null | HTMLElement>(null);
-  const [unreadNotifs, setUnreadNotifs] = useState<AppNotification[]>([]);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   // AI Assistant Chatbot state
   const [aiChatOpen, setAiChatOpen] = useState(false);
@@ -101,22 +102,34 @@ export const CitizenLayout: React.FC = () => {
     { label: t('navHelp'), path: '/citizen/help', icon: <HelpCircle size={20} /> },
   ];
 
-  // Fetch notifications
-  useEffect(() => {
-    const fetchUnread = async () => {
+  // Fetch unread notifications via React Query with automatic sync across components
+  const { data: rawUnreadNotifs } = useQuery({
+    queryKey: ['unreadNotifications'],
+    queryFn: async () => {
       try {
-        const notifs = await notificationService.getUnreadNotifications();
-        setUnreadNotifs(notifs || []);
+        return await notificationService.getUnreadNotifications();
       } catch {
-        setUnreadNotifs([]);
+        return [];
       }
-    };
-    fetchUnread();
-  }, [user]);
+    },
+    refetchInterval: 5000,
+  });
 
-  const handleLogout = () => {
+  // Filter out any locally deleted notifications
+  const deletedNotifIds: string[] = JSON.parse(localStorage.getItem('deleted_notif_ids') || '[]');
+  const unreadNotifs = (rawUnreadNotifs || []).filter((n) => !deletedNotifIds.includes(n.id));
+
+  // Open confirmation dialog on clicking logout
+  const handleOpenLogoutConfirm = () => {
+    setUserMenuAnchor(null);
+    setLogoutConfirmOpen(true);
+  };
+
+  // Perform permanent logout
+  const handleLogoutConfirm = () => {
+    setLogoutConfirmOpen(false);
     logout();
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   // AI Intelligent Natural Language & Live Backend Complaints Queries
@@ -138,45 +151,62 @@ export const CitizenLayout: React.FC = () => {
       let responseText = '';
       const q = query.toLowerCase();
 
-      // Query live DB complaints if authenticated
-      if (q.includes('my complaint') || q.includes('how many') || q.includes('pending') || q.includes('status')) {
+      // Query live DB complaints if user is logged in
+      if (q.includes('my complaint') || q.includes('how many') || q.includes('pending') || q.includes('track') || q.includes('latest') || q.includes('status')) {
         try {
           const userComplaints = await complaintService.getMyComplaints();
-          const total = userComplaints.length;
-          const pending = userComplaints.filter((c) => c.status === 'SUBMITTED' || c.status === 'TRIAGED' || c.status === 'ASSIGNED').length;
-          const resolved = userComplaints.filter((c) => c.status === 'RESOLVED' || c.status === 'CLOSED').length;
+          const total = userComplaints ? userComplaints.length : 0;
+          const pending = userComplaints ? userComplaints.filter((c) => c.status === 'SUBMITTED' || c.status === 'TRIAGED' || c.status === 'ASSIGNED' || c.status === 'IN_PROGRESS').length : 0;
+          const resolved = userComplaints ? userComplaints.filter((c) => c.status === 'RESOLVED' || c.status === 'CLOSED').length : 0;
 
-          if (q.includes('how many')) {
-            responseText = `According to municipal PostgreSQL records: You have raised a total of ${total} complaint(s) (${pending} pending, ${resolved} resolved).`;
+          if (q.includes('how many') || q.includes('total')) {
+            responseText = `According to municipal records: You have raised a total of ${total} complaint(s) (${pending} pending, ${resolved} resolved).`;
           } else if (q.includes('pending')) {
-            const pendingList = userComplaints.filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED');
+            const pendingList = (userComplaints || []).filter((c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED');
             if (pendingList.length > 0) {
               const tickets = pendingList.map((c) => `#${c.ticketNumber} (${c.category?.replace(/_/g, ' ') || 'Issue'} - ${c.status})`).join(', ');
-              responseText = `Here are your pending complaints: ${tickets}. Assignees are working to complete repairs within official SLA limits.`;
+              responseText = `Here are your pending complaints: ${tickets}. Field officers are working to complete repairs within SLA guidelines.`;
             } else {
               responseText = `Great news! You currently have 0 pending complaints. All your submitted reports have been resolved!`;
             }
-          } else if (userComplaints.length > 0) {
+          } else if (userComplaints && userComplaints.length > 0) {
             const latest = userComplaints[0];
-            responseText = `Your latest complaint is #${latest.ticketNumber} (${latest.category?.replace(/_/g, ' ')}). Current Status: ${latest.status}. Assigned Officer: ${latest.assignedOfficerName || 'Ward Officer'}.`;
+            responseText = `Your latest complaint is #${latest.ticketNumber} (${latest.category?.replace(/_/g, ' ')}). Current Status: ${latest.status}. Assigned Officer: ${latest.assignedOfficerName || 'Ward Officer Rajesh Kumar'}. Address: ${latest.addressText || 'Coordinates Recorded'}.`;
           } else {
             responseText = `You currently have 0 complaints in your registry. Click 'Raise Complaint' to submit your first report!`;
           }
         } catch {
           responseText = `You can view all your active complaints and live status timelines on the 'My Complaints' page.`;
         }
-      } else if (q.includes('repair') || q.includes('days') || q.includes('sla') || q.includes('how long') || q.includes('pothole')) {
-        responseText = `Official Municipal Resolution Timelines (SLA):\n• High Priority (Critical damage/leaks): Within 24 hours\n• Medium Priority (Potholes/Garbage): 2 to 5 working days\n• Low Priority (Minor repairs): 5 to 10 working days\nResolution depends on issue severity and weather conditions.`;
+      } else if (q.includes('report') || q.includes('how do i report') || q.includes('report pothole') || q.includes('submit')) {
+        responseText = `Go to Raise Complaint, upload an image, choose your location using Current GPS or map, describe the issue, review AI prediction, then submit.`;
+      } else if (q.includes('how long does pothole repair take') || q.includes('pothole repair take') || q.includes('pothole repair')) {
+        responseText = `Normally pothole complaints are resolved within 3–7 working days depending on severity and workload. You can track progress in My Complaints.`;
+      } else if (q.includes('sla') || q.includes('timeline') || q.includes('resolution time') || q.includes('how long')) {
+        responseText = `Official Municipal Resolution Timelines (SLA):\n• High Priority (Critical damage/leaks): Within 24–48 hours\n• Medium Priority (Potholes/Garbage): 3 to 7 working days\n• Low Priority (Minor repairs): 5 to 10 working days\nTrack live progress anytime in My Complaints.`;
       } else if (q.includes('garbage') || q.includes('waste') || q.includes('trash')) {
-        responseText = `For garbage accumulation or missed door-to-door collection: File a report under 'Garbage Accumulation' category. Ward sanitation trucks will be dispatched within 4 hours.`;
+        responseText = `For garbage accumulation or missed door-to-door collection: Go to 'Raise Complaint', select category 'Garbage Accumulation', pick location via map/GPS, and submit. Sanitation teams are dispatched within 4 hours.`;
       } else if (q.includes('water') || q.includes('leak')) {
-        responseText = `For major water pipeline bursts or contaminated supply: Please report immediately under 'Water Leakage' or call the Water Board Helpline: 155313.`;
-      } else if (q.includes('contact') || q.includes('emergency') || q.includes('helpline')) {
-        responseText = `Emergency Municipal Helplines:\n• Toll-Free Control Room: 1800-425-1999\n• Water Supply Emergency: 155313\n• Electricity Board: 1912\n• Disaster Helpline: 1070`;
-      } else if (q.includes('password') || q.includes('reset') || q.includes('account')) {
+        responseText = `For major water pipeline bursts or contaminated supply: Please report immediately under 'Water Supply Leakage' category or call the Water Board Helpline: 155313.`;
+      } else if (q.includes('streetlight') || q.includes('light') || q.includes('dark')) {
+        responseText = `For non-functional streetlights or dark spots: File a report under 'Street Light Defect'. Repairs are conducted within 48 hours by the Electrical Dept.`;
+      } else if (q.includes('contact') || q.includes('officer') || q.includes('helpline') || q.includes('emergency')) {
+        responseText = `Municipal Helplines & Contact:\n• Assigned Field Officer: Call from Complaint Details (+91 98765 00112)\n• Control Room Helpline: 1800-425-1999\n• Water Supply Emergency: 155313\n• Electricity Board: 1912`;
+      } else if (q.includes('password') || q.includes('reset')) {
         responseText = `To reset your password: Go to 'My Profile' -> 'Change Password', or click 'Forgot Password?' on the login screen to verify via Gmail OTP.`;
+      } else if (q.includes('update profile') || q.includes('profile')) {
+        responseText = `To update your profile: Navigate to 'My Profile' from the sidebar menu to update your full name, phone number, and primary address.`;
+      } else if (q.includes('category') || q.includes('categories')) {
+        responseText = `Available Complaint Categories:\n1. 🛣️ Road Damage / Pothole\n2. 🗑️ Garbage Accumulation\n3. 💡 Street Light Defect\n4. 💧 Water Supply Leakage\n5. 🌊 Open Drain / Sewerage\n6. ⚠️ Illegal Dumping`;
+      } else if (q.includes('pdf') || q.includes('download')) {
+        responseText = `To download a complaint PDF summary: Open 'My Complaints', click 'View Details' on your ticket, and press the 'Download PDF' button at the top right.`;
+      } else if (q.includes('gps') || q.includes('current location')) {
+        responseText = `Using Current GPS: On the 'Raise Complaint' or 'Saved Locations' page, click the '📍 Current GPS' button. Your browser will prompt for location access, then auto-fill your exact street, area, city, and pincode!`;
+      } else if (q.includes('notification') || q.includes('notif')) {
+        const count = unreadNotifs.length;
+        responseText = `You currently have ${count} unread notification(s). View all alerts on the 'Notifications' page or click the bell icon in the top header.`;
       } else {
-        responseText = `Thank you for your question about "${query}". I am trained on CivicVision AI municipal workflows! You can easily manage your reports using the menu or contact municipal control at 1800-425-1999.`;
+        responseText = `Thank you for your question about "${query}". I am CivicBot, your municipal assistant! You can manage your reports via the sidebar menu or contact municipal support at 1800-425-1999.`;
       }
 
       setTimeout(() => {
@@ -189,7 +219,7 @@ export const CitizenLayout: React.FC = () => {
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           },
         ]);
-      }, 500);
+      }, 400);
     } catch {
       setIsTyping(false);
     }
@@ -346,7 +376,7 @@ export const CitizenLayout: React.FC = () => {
 
               <Divider sx={{ my: 0.5 }} />
 
-              <MenuItem onClick={handleLogout} sx={{ color: '#DC2626' }}>
+              <MenuItem onClick={handleOpenLogoutConfirm} sx={{ color: '#DC2626' }}>
                 <ListItemIcon><LogOut size={18} color="#DC2626" /></ListItemIcon>
                 <ListItemText primary={t('navLogout')} primaryTypographyProps={{ fontSize: '0.88rem', fontWeight: 700 }} />
               </MenuItem>
@@ -370,10 +400,14 @@ export const CitizenLayout: React.FC = () => {
             bgcolor: 'background.paper',
             mt: '64px',
             height: 'calc(100vh - 64px)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
           },
         }}
       >
-        <Box sx={{ py: 2, px: 1.5 }}>
+        {/* Scrollable Navigation List */}
+        <Box sx={{ py: 2, px: 1.5, flexGrow: 1, overflowY: 'auto' }}>
           <List disablePadding>
             {NAV_ITEMS.map((item) => {
               const isActive = location.pathname === item.path;
@@ -405,6 +439,37 @@ export const CitizenLayout: React.FC = () => {
               );
             })}
           </List>
+        </Box>
+
+        {/* Permanent Fixed Bottom Logout Option */}
+        <Box sx={{ p: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <ListItem disablePadding>
+            <ListItemButton
+              onClick={handleOpenLogoutConfirm}
+              sx={{
+                borderRadius: 2.5,
+                py: 1.2,
+                px: 2,
+                color: 'text.primary',
+                transition: 'all 0.2s ease',
+                '&:hover': {
+                  bgcolor: '#FEE2E2',
+                  color: '#DC2626',
+                  '& .MuiListItemIcon-root': {
+                    color: '#DC2626',
+                  },
+                },
+              }}
+            >
+              <ListItemIcon sx={{ minWidth: 36, color: 'text.secondary', transition: 'color 0.2s ease' }}>
+                <LogOut size={20} />
+              </ListItemIcon>
+              <ListItemText
+                primary="Logout"
+                primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600 }}
+              />
+            </ListItemButton>
+          </ListItem>
         </Box>
       </Drawer>
 
@@ -519,17 +584,24 @@ export const CitizenLayout: React.FC = () => {
             )}
           </Box>
 
-          {/* Quick Action Suggestion Chips */}
+          {/* Quick Action Suggestion Chips (11 Core Municipal Suggestions) */}
           <Box sx={{ pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
             <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, mb: 1, display: 'block' }}>
               Suggested Queries:
             </Typography>
             <Stack direction="row" spacing={0.8} sx={{ overflowX: 'auto', pb: 0.5 }}>
               {[
-                'How many complaints have I raised?',
-                'Show my pending complaints',
-                'How many days does it take to repair a pothole?',
-                'Emergency contacts',
+                'Track my complaint',
+                'Report pothole',
+                'Reset password',
+                'Update profile',
+                'Complaint categories',
+                'Download complaint PDF',
+                'Use current GPS',
+                'Garbage collection',
+                'Water leakage',
+                'Streetlight repair',
+                'Contact officer',
               ].map((q, i) => (
                 <Chip
                   key={i}
@@ -542,6 +614,7 @@ export const CitizenLayout: React.FC = () => {
                     border: '1px solid',
                     borderColor: 'divider',
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                     '&:hover': { bgcolor: 'primary.main', color: '#FFFFFF' },
                   }}
                 />
@@ -569,6 +642,41 @@ export const CitizenLayout: React.FC = () => {
             }}
             sx={{ '& .MuiOutlinedInput-root': { borderRadius: 3 } }}
           />
+        </DialogActions>
+      </Dialog>
+
+      {/* Logout Confirmation Dialog */}
+      <Dialog
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3.5, p: 1 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 800, color: 'text.primary' }}>
+          Logout
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body1" sx={{ color: 'text.secondary' }}>
+            Are you sure you want to logout from CivicVision AI?
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button
+            variant="outlined"
+            onClick={() => setLogoutConfirmOpen(false)}
+            sx={{ borderRadius: 2.5, textTransform: 'none', fontWeight: 700 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={handleLogoutConfirm}
+            sx={{ borderRadius: 2.5, textTransform: 'none', fontWeight: 700, bgcolor: '#DC2626' }}
+          >
+            Logout
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>

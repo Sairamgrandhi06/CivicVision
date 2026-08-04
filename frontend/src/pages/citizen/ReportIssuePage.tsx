@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
@@ -15,22 +15,16 @@ import {
   Paper,
   Divider,
   Stack,
-  Tooltip,
 } from '@mui/material';
 import {
   ArrowLeft,
   Upload,
   Trash2,
   Sparkles,
-  MapPin,
   CheckCircle2,
-  AlertTriangle,
-  Building2,
-  Clock,
-  Navigation,
 } from 'lucide-react';
 import { complaintService } from '../../services/complaintService';
-import { LocationPickerMap } from '../../components/maps/LocationPickerMap';
+import { InteractiveLocationPicker, GeocodedAddress } from '../../components/maps/InteractiveLocationPicker';
 
 export const ReportIssuePage: React.FC = () => {
   const navigate = useNavigate();
@@ -56,6 +50,9 @@ export const ReportIssuePage: React.FC = () => {
   // Location Coordinates (Default: Hyderabad City Center)
   const [lat, setLat] = useState(17.38504);
   const [lng, setLng] = useState(78.48667);
+
+  // Ref to prevent feedback loop when map updates address fields
+  const skipForwardGeocodeRef = useRef(false);
 
   // Multi-Image Upload
   const [images, setImages] = useState<File[]>([]);
@@ -92,40 +89,28 @@ export const ReportIssuePage: React.FC = () => {
     location?: string;
   } | null>(null);
 
-  // Reverse Geocode when coordinates selected from Map
-  const handleLocationSelect = async (latitude: number, longitude: number) => {
-    setLat(latitude);
-    setLng(longitude);
+  // Callback when location is selected from Map (dragged marker, clicked map, search suggestion)
+  const handleLocationSelect = (geo: GeocodedAddress) => {
+    skipForwardGeocodeRef.current = true;
+    setLat(geo.latitude);
+    setLng(geo.longitude);
+    setAddressText(geo.fullAddress);
+    setStreet(geo.street || '');
+    setArea(geo.area || '');
+    setCity(geo.city || 'Hyderabad');
+    setState(geo.state || 'Telangana');
+    setPincode(geo.pincode || '500081');
 
-    try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-      const data = await res.json();
-      if (data && data.address) {
-        const addr = data.address;
-        const newStreet = addr.road || addr.pedestrian || addr.street || 'Road No 5';
-        const newArea = addr.suburb || addr.neighbourhood || addr.residential || 'Jubilee Hills';
-        const newCity = addr.city || addr.town || addr.county || 'Hyderabad';
-        const newState = addr.state || 'Telangana';
-        const newPincode = addr.postcode || '500081';
-
-        setStreet(newStreet);
-        setArea(newArea);
-        setCity(newCity);
-        setState(newState);
-        setPincode(newPincode);
-        setAddressText(`${newStreet}, ${newArea}, ${newCity}, ${newState} - ${newPincode}`);
-      } else {
-        setAddressText(`Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}, Road No 5, Jubilee Hills, Hyderabad - 500081`);
-      }
-    } catch {
-      setAddressText(`Lat: ${latitude.toFixed(4)}, Lng: ${longitude.toFixed(4)}, Road No 5, Jubilee Hills, Hyderabad - 500081`);
-    }
-
-    checkDuplicates(latitude, longitude);
+    checkDuplicates(geo.latitude, geo.longitude);
   };
 
-  // Forward Geocode when Address Fields Change (Debounced)
+  // Address Fields -> Map Marker Sync (Forward Geocoding)
   useEffect(() => {
+    if (skipForwardGeocodeRef.current) {
+      skipForwardGeocodeRef.current = false;
+      return;
+    }
+
     const fullQuery = [street, area, city, state, pincode].filter(Boolean).join(', ');
     if (fullQuery.length < 5) return;
 
@@ -138,41 +123,19 @@ export const ReportIssuePage: React.FC = () => {
           const newLng = parseFloat(data[0].lon);
           setLat(newLat);
           setLng(newLng);
-          setAddressText(data[0].display_name);
+          if (data[0].display_name) {
+            setAddressText(data[0].display_name);
+          }
         }
       } catch {
-        // Fallback
+        // Fallback ignore
       }
-    }, 800);
+    }, 600);
 
     return () => clearTimeout(timer);
   }, [street, area, city, state, pincode]);
 
-  // GPS Current Location Button Handler
-  const handleUseCurrentLocation = () => {
-    if ('geolocation' in navigator) {
-      setGeoMsg('Detecting current GPS coordinates...');
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const latitude = pos.coords.latitude;
-          const longitude = pos.coords.longitude;
-          setLat(latitude);
-          setLng(longitude);
-          setGeoMsg('📍 GPS Location detected! Updating address fields...');
-          handleLocationSelect(latitude, longitude);
-          setTimeout(() => setGeoMsg(null), 3000);
-        },
-        () => {
-          setGeoMsg('Location access denied. Please click on the map to set location manually.');
-        },
-        { timeout: 8000 }
-      );
-    } else {
-      setGeoMsg('Geolocation is not supported by your browser.');
-    }
-  };
-
-  // AI Analysis Preview
+  // AI Analysis Preview & Classification
   useEffect(() => {
     if (description.length > 5 || category) {
       setAiLoading(true);
@@ -240,6 +203,10 @@ export const ReportIssuePage: React.FC = () => {
       setError('Problem Title is required');
       return;
     }
+    if (!category || category.trim() === '') {
+      setError('Please select a complaint category.');
+      return;
+    }
     if (!description.trim() || description.length < 10) {
       setError('Detailed Description is required (minimum 10 characters)');
       return;
@@ -272,7 +239,7 @@ export const ReportIssuePage: React.FC = () => {
       setSubmitSuccess(true);
       setTimeout(() => navigate('/citizen/dashboard'), 1500);
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to submit complaint. Please try again.');
+      setError(err?.response?.data?.message || 'Failed to submit complaint. Please select a valid category.');
     } finally {
       setLoading(false);
     }
@@ -333,6 +300,9 @@ export const ReportIssuePage: React.FC = () => {
                 label="Problem Category *"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
+                required
+                error={!category}
+                helperText={!category ? 'Please select a complaint category.' : ''}
                 sx={{ mb: 3 }}
               >
                 <MenuItem value="ROAD_DAMAGE">🛣️ Road Damage / Pothole</MenuItem>
@@ -370,6 +340,12 @@ export const ReportIssuePage: React.FC = () => {
                   <input type="file" hidden multiple accept="image/jpeg,image/png,image/jpg" onChange={handleImageChange} />
                 </Button>
 
+                {imageError && (
+                  <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>
+                    {imageError}
+                  </Typography>
+                )}
+
                 {imagePreviews.length > 0 && (
                   <Grid container spacing={2} sx={{ mt: 1 }}>
                     {imagePreviews.map((src, index) => (
@@ -388,28 +364,34 @@ export const ReportIssuePage: React.FC = () => {
 
               <Divider sx={{ my: 3 }} />
 
-              {/* Location Picker & GPS Button */}
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                <Typography variant="h6" sx={{ fontWeight: 800, color: 'text.primary' }}>
-                  3. Select GPS Location & Address
-                </Typography>
-              </Box>
-
-              {/* 📍 Use My Current Location Button */}
-              <Button
-                variant="contained"
-                startIcon={<Navigation size={18} />}
-                onClick={handleUseCurrentLocation}
-                sx={{ mb: 2, borderRadius: 2.5, fontWeight: 700, bgcolor: '#2563EB', '&:hover': { bgcolor: '#1D4ED8' } }}
-              >
-                📍 Use My Current Location
-              </Button>
+              {/* Interactive Location Picker Map with Search & Auto-Address Geocoding */}
+              <Typography variant="h6" sx={{ fontWeight: 800, color: 'text.primary', mb: 1.5 }}>
+                3. Select Complaint GPS Location & Address
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
+                Search location or drag the marker pin on the map. All address fields update automatically.
+              </Typography>
 
               <Box sx={{ mb: 3 }}>
-                <LocationPickerMap lat={lat} lng={lng} onLocationSelect={handleLocationSelect} />
+                <InteractiveLocationPicker
+                  initialLat={17.38504}
+                  initialLng={78.48667}
+                  lat={lat}
+                  lng={lng}
+                  onAddressSelect={handleLocationSelect}
+                />
               </Box>
 
-              {/* Auto-filled & Synchronized Address Fields */}
+              {/* Auto-filled Address Summary */}
+              <Paper variant="outlined" sx={{ p: 2, mb: 3, borderRadius: 2.5, bgcolor: 'action.hover' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
+                  AUTO-DETECTED FULL ADDRESS:
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  {addressText || `${street}, ${area}, ${city}, ${state} - ${pincode}`}
+                </Typography>
+              </Paper>
+
               <Grid container spacing={2} sx={{ mb: 3 }}>
                 <Grid item xs={12} sm={6}>
                   <TextField fullWidth size="small" label="Street / Road" value={street} onChange={(e) => setStreet(e.target.value)} />

@@ -12,6 +12,7 @@ public interface ComplaintService {
     ComplaintResponse createComplaint(CreateComplaintRequest request, String citizenEmail);
     Page<ComplaintResponse> getMyComplaints(String citizenEmail, Pageable pageable);
     ComplaintResponse getComplaintById(UUID id);
+    ComplaintResponse getComplaintByIdOrIdentifier(String identifier);
     ComplaintResponse updateComplaint(UUID id, UpdateComplaintRequest request);
     ComplaintResponse upvoteComplaint(UUID id);
     void deleteComplaint(UUID id);

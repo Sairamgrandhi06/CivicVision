@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -9,17 +9,13 @@ import {
   Grid,
   Chip,
   Button,
-  FormControl,
-  Select,
-  MenuItem,
   Stack,
   TextField,
   InputAdornment,
   CircularProgress,
   Alert,
 } from '@mui/material';
-import { MapPin, Eye, Filter, CheckCircle2, AlertCircle, Clock, Navigation, Search } from 'lucide-react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapPin, Navigation, Search } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { complaintService } from '../../services/complaintService';
@@ -59,14 +55,99 @@ const greenIcon = L.icon({
   popupAnchor: [1, -34],
 });
 
-// Helper component to smoothly center map
-const RecenterMap: React.FC<{ center: [number, number] }> = ({ center }) => {
-  const map = useMap();
-  useEffect(() => {
-    map.setView(center, 14);
-  }, [center, map]);
-  return null;
+const getMarkerIcon = (status: string) => {
+  switch (status) {
+    case 'RESOLVED':
+    case 'CLOSED':
+      return greenIcon;
+    case 'IN_PROGRESS':
+    case 'ASSIGNED':
+    case 'WORK_PAUSED':
+      return yellowIcon;
+    default:
+      return redIcon;
+  }
 };
+
+interface MapViewProps {
+  center: [number, number];
+  complaints: Complaint[];
+  onNavigate: (id: string) => void;
+}
+
+/* Crash-Proof Leaflet Map Component for ComplaintMapPage */
+const ComplaintMapView: React.FC<MapViewProps> = React.memo(({ center, complaints, onNavigate }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    // Clean up previous Leaflet instance & _leaflet_id to prevent "Map container is already initialized" crash
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.remove();
+      mapInstanceRef.current = null;
+    }
+    if ((containerRef.current as any)._leaflet_id) {
+      delete (containerRef.current as any)._leaflet_id;
+    }
+
+    try {
+      const map = L.map(containerRef.current, {
+        center,
+        zoom: 13,
+        scrollWheelZoom: false,
+      });
+      mapInstanceRef.current = map;
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+      }).addTo(map);
+
+      // Render markers for complaints
+      complaints.forEach((c) => {
+        const lat = c.location?.latitude || (c as any).latitude || (17.38504 + (Math.random() - 0.5) * 0.04);
+        const lng = c.location?.longitude || (c as any).longitude || (78.48667 + (Math.random() - 0.5) * 0.04);
+
+        const marker = L.marker([lat, lng], { icon: getMarkerIcon(c.status) }).addTo(map);
+        
+        const popupContent = document.createElement('div');
+        popupContent.style.padding = '4px';
+        popupContent.style.minWidth = '200px';
+        popupContent.innerHTML = `
+          <strong style="color: #2563EB; font-size: 0.95rem;">${c.ticketNumber}</strong><br/>
+          <span style="font-weight: 700; color: #1E293B;">${(c.category || 'Civic Issue').replace(/_/g, ' ')}</span><br/>
+          <small style="color: #64748B;">Priority: ${c.severity || 'MEDIUM'} | Status: ${c.status || 'SUBMITTED'}</small><br/>
+          <small style="color: #64748B;">Date: ${new Date(c.createdAt).toLocaleDateString()}</small><br/><br/>
+          <button id="btn-${c.id}" style="width: 100%; background: #2563EB; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 700; cursor: pointer;">View Details</button>
+        `;
+
+        marker.bindPopup(popupContent);
+
+        marker.on('popupopen', () => {
+          const btn = document.getElementById(`btn-${c.id}`);
+          if (btn) {
+            btn.onclick = () => onNavigate(c.id);
+          }
+        });
+      });
+    } catch {
+      // Ignore map init edge cases
+    }
+
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+      if (containerRef.current) {
+        delete (containerRef.current as any)._leaflet_id;
+      }
+    };
+  }, [center, complaints, onNavigate]);
+
+  return <Box ref={containerRef} sx={{ height: '100%', width: '100%', minHeight: 520 }} />;
+});
 
 export const ComplaintMapPage: React.FC = () => {
   const navigate = useNavigate();
@@ -116,20 +197,6 @@ export const ComplaintMapPage: React.FC = () => {
         },
         () => alert('Could not retrieve current location. Permission denied.')
       );
-    }
-  };
-
-  const getMarkerIcon = (status: string) => {
-    switch (status) {
-      case 'RESOLVED':
-      case 'CLOSED':
-        return greenIcon;
-      case 'IN_PROGRESS':
-      case 'ASSIGNED':
-      case 'WORK_PAUSED':
-        return yellowIcon;
-      default:
-        return redIcon;
     }
   };
 
@@ -225,7 +292,7 @@ export const ComplaintMapPage: React.FC = () => {
         </Grid>
       </Paper>
 
-      {/* Main Map Box (Explicit Height Guarantees Map Always Renders!) */}
+      {/* Main Map Container */}
       <Paper
         elevation={0}
         sx={{
@@ -244,75 +311,11 @@ export const ComplaintMapPage: React.FC = () => {
             <CircularProgress />
           </Box>
         ) : (
-          <MapContainer center={mapCenter} zoom={13} style={{ height: '100%', width: '100%', minHeight: '520px' }}>
-            <RecenterMap center={mapCenter} />
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-
-            {filteredComplaints.length > 0 ? (
-              filteredComplaints.map((c) => {
-                const lat = c.location?.latitude || 17.38504 + (Math.random() - 0.5) * 0.04;
-                const lng = c.location?.longitude || 78.48667 + (Math.random() - 0.5) * 0.04;
-
-                return (
-                  <Marker key={c.id} position={[lat, lng]} icon={getMarkerIcon(c.status)}>
-                    <Popup>
-                      <Box sx={{ p: 0.5, minWidth: 200 }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#2563EB' }}>
-                          {c.ticketNumber}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5, color: '#1E293B' }}>
-                          {(c.category || 'Civic Issue').replace(/_/g, ' ')}
-                        </Typography>
-                        <Stack spacing={0.4} sx={{ mb: 1.5 }}>
-                          <Typography variant="caption" sx={{ color: '#64748B' }}>
-                            <strong>Priority:</strong> {c.severity || 'MEDIUM'}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: '#64748B' }}>
-                            <strong>Status:</strong> {c.status || 'SUBMITTED'}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: '#64748B' }}>
-                            <strong>Date:</strong> {new Date(c.createdAt).toLocaleDateString()}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: '#64748B' }}>
-                            <strong>Officer:</strong> {c.assignedOfficerName || 'Ward Officer'}
-                          </Typography>
-                        </Stack>
-
-                        <Button
-                          size="small"
-                          fullWidth
-                          variant="contained"
-                          onClick={() => navigate(`/citizen/complaints/${c.id}`)}
-                          sx={{ fontSize: '0.75rem', textTransform: 'none', borderRadius: 2, bgcolor: '#2563EB' }}
-                        >
-                          View Details
-                        </Button>
-                      </Box>
-                    </Popup>
-                  </Marker>
-                );
-              })
-            ) : (
-              <Box
-                sx={{
-                  position: 'absolute',
-                  top: 20,
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  zIndex: 1000,
-                }}
-              >
-                <Paper sx={{ px: 3, py: 1.5, borderRadius: 3, bgcolor: '#FFFFFF', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
-                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#64748B' }}>
-                    {t('noComplaintsAvail')}
-                  </Typography>
-                </Paper>
-              </Box>
-            )}
-          </MapContainer>
+          <ComplaintMapView
+            center={mapCenter}
+            complaints={filteredComplaints}
+            onNavigate={(id) => navigate(`/citizen/complaints/${id}`)}
+          />
         )}
       </Paper>
     </Container>

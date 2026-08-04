@@ -14,6 +14,10 @@ import {
   Paper,
   Stack,
   Avatar,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import {
   PlusCircle,
@@ -22,6 +26,7 @@ import {
   FileText,
   TrendingUp,
   Award,
+  LogOut,
 } from 'lucide-react';
 import { complaintService } from '../../services/complaintService';
 import { analyticsService } from '../../services/analyticsService';
@@ -31,7 +36,16 @@ import { useLanguageContext } from '../../context/LanguageContext';
 export const CitizenDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
   const { t } = useLanguageContext();
+
+  const [logoutDialogOpen, setLogoutDialogOpen] = React.useState(false);
+
+  const handleLogoutConfirm = () => {
+    setLogoutDialogOpen(false);
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   const { data: complaints, isLoading: complaintsLoading } = useQuery({
     queryKey: ['myComplaints'],
@@ -85,50 +99,28 @@ export const CitizenDashboardPage: React.FC = () => {
           boxShadow: '0 2px 12px rgba(0,0,0,0.02)',
         }}
       >
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} sm={8}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Avatar
-                sx={{
-                  width: 44,
-                  height: 44,
-                  bgcolor: '#2563EB',
-                  fontSize: '1.2rem',
-                  fontWeight: 800,
-                  boxShadow: '0 4px 10px rgba(37, 99, 235, 0.25)',
-                }}
-              >
-                {user?.fullName ? user.fullName.charAt(0).toUpperCase() : 'C'}
-              </Avatar>
-              <Box>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: 'text.primary', lineHeight: 1.2 }}>
-                  {greetingText}, {user?.fullName || 'Citizen'}! 👋
-                </Typography>
-              </Box>
-            </Box>
-          </Grid>
-
-          <Grid item xs={12} sm={4} sx={{ textAlign: { sm: 'right' } }}>
-            <Button
-              variant="contained"
-              size="medium"
-              startIcon={<PlusCircle size={18} />}
-              onClick={() => navigate('/citizen/report-issue')}
-              sx={{
-                py: 1.2,
-                px: 2.5,
-                borderRadius: 2.5,
-                fontWeight: 700,
-                fontSize: '0.92rem',
-                bgcolor: '#2563EB',
-                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.3)',
-                '&:hover': { bgcolor: '#1D4ED8' },
-              }}
-            >
-              {t('raiseNewIssue')}
-            </Button>
-          </Grid>
-        </Grid>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5 }}>
+          <Avatar
+            sx={{
+              width: 52,
+              height: 52,
+              bgcolor: '#2563EB',
+              fontSize: '1.4rem',
+              fontWeight: 800,
+              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
+            }}
+          >
+            {user?.fullName ? user.fullName.charAt(0).toUpperCase() : 'C'}
+          </Avatar>
+          <Box>
+            <Typography variant="h5" sx={{ fontWeight: 800, color: 'text.primary', lineHeight: 1.2 }}>
+              {greetingText}, {user?.fullName || 'Citizen'}! 👋
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500, mt: 0.3 }}>
+              Welcome to your CivicVision AI Municipal Dashboard. Monitor active reports & ward resolution progress.
+            </Typography>
+          </Box>
+        </Box>
       </Paper>
 
       {/* ──────────────── 2. DASHBOARD KPI SUMMARY CARDS (Exactly 5 Cards) ──────────────── */}
@@ -246,6 +238,41 @@ export const CitizenDashboardPage: React.FC = () => {
           </Paper>
         </Grid>
       </Grid>
+
+      {/* Logout Confirmation Dialog */}
+      <Dialog
+        open={logoutDialogOpen}
+        onClose={() => setLogoutDialogOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3.5, p: 1 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 800, color: 'text.primary' }}>
+          Logout
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body1" sx={{ color: 'text.secondary' }}>
+            Are you sure you want to logout from CivicVision AI?
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button
+            variant="outlined"
+            onClick={() => setLogoutDialogOpen(false)}
+            sx={{ borderRadius: 2.5, textTransform: 'none', fontWeight: 700 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={handleLogoutConfirm}
+            sx={{ borderRadius: 2.5, textTransform: 'none', fontWeight: 700, bgcolor: '#DC2626' }}
+          >
+            Logout
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };

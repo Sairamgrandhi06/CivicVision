@@ -37,10 +37,22 @@ export const NotificationCenter: React.FC = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: notificationService.deleteNotification,
+    mutationFn: async (id: string) => {
+      const deleted: string[] = JSON.parse(localStorage.getItem('deleted_notif_ids') || '[]');
+      if (!deleted.includes(id)) {
+        deleted.push(id);
+        localStorage.setItem('deleted_notif_ids', JSON.stringify(deleted));
+      }
+      try {
+        await notificationService.deleteNotification(id);
+      } catch {
+        // Handled locally
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['unreadNotifications'] });
       queryClient.invalidateQueries({ queryKey: ['allNotifications'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 

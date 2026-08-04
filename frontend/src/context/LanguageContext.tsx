@@ -57,6 +57,31 @@ const TRANSLATIONS: Record<LanguageCode, Translations> = {
     filterResolved: 'Resolved Complaints',
     locateMe: 'Locate Me',
     noComplaintsAvail: 'No complaints available.',
+
+    // Officer Portal Specific Translations
+    offAssignedToday: 'Assigned Today',
+    offPending: 'Pending',
+    offInProgress: 'In Progress',
+    offCompletedToday: 'Completed Today',
+    offHighPriority: 'High Priority',
+    offStartWork: 'Start Work',
+    offAssignedComplaints: 'Assigned Complaints',
+    offComplaintMap: 'Complaint Map',
+    offNotifications: 'Notifications',
+    offDailySchedule: 'Daily Schedule',
+    offPerformance: 'Performance',
+    offReports: 'Reports',
+    offProfile: 'My Profile',
+    offSettings: 'Settings',
+    offHelp: 'Help & Support',
+    offLogout: 'Logout',
+    offLogoutConfirmTitle: 'Confirm Logout',
+    offLogoutConfirmMsg: 'Are you sure you want to logout?',
+    offCancel: 'Cancel',
+    offTodaysAssigned: "Today's Assigned Complaints",
+    offInteractiveMap: 'Interactive Complaint Map',
+    offRecentNotifs: 'Recent Notifications',
+    offOfficerTitle: 'Field Officer Dispatch Portal',
   },
 
   te: {
@@ -109,6 +134,31 @@ const TRANSLATIONS: Record<LanguageCode, Translations> = {
     filterResolved: 'పరిష్కరించబడినవి',
     locateMe: 'నా స్థానం చూపించు',
     noComplaintsAvail: 'ఫిర్యాదులు ఏవీ అందుబాటులో లేవు.',
+
+    // Officer Portal Specific Translations
+    offAssignedToday: 'నేడు కేటాయించినవి',
+    offPending: 'పెండింగ్‌లో ఉన్నవి',
+    offInProgress: 'ప్రగతిలో ఉన్నవి',
+    offCompletedToday: 'నేడు పూర్తయినవి',
+    offHighPriority: 'అధిక ప్రాధాన్యత',
+    offStartWork: 'పని ప్రారంభించు',
+    offAssignedComplaints: 'కేటాయించిన ఫిర్యాదులు',
+    offComplaintMap: 'ఫిర్యాదుల మ్యాప్',
+    offNotifications: 'నోటిఫికేషన్లు',
+    offDailySchedule: 'రోజువారీ షెడ్యూల్',
+    offPerformance: 'పనితీరు',
+    offReports: 'నివేదికలు',
+    offProfile: 'నా ప్రొఫైల్',
+    offSettings: 'సెట్టింగ్‌లు',
+    offHelp: 'సహాయం & మద్దతు',
+    offLogout: 'లాగౌట్',
+    offLogoutConfirmTitle: 'లాగౌట్ నిర్ధారించండి',
+    offLogoutConfirmMsg: 'మీరు నిజంగానే లాగౌట్ అవ్వాలనుకుంటున్నారా?',
+    offCancel: 'రద్దు చేయి',
+    offTodaysAssigned: 'ఈరోజు కేటాయించిన ఫిర్యాదులు',
+    offInteractiveMap: 'ఇంటరాక్టివ్ ఫిర్యాదుల మ్యాప్',
+    offRecentNotifs: 'ఇటీవలి నోటిఫికేషన్లు',
+    offOfficerTitle: 'ఫీల్డ్ ఆఫీసర్ డిస్పాచ్ పోర్టల్',
   },
 
   hi: {
@@ -161,6 +211,31 @@ const TRANSLATIONS: Record<LanguageCode, Translations> = {
     filterResolved: 'हल की गई शिकायतें',
     locateMe: 'मेरा स्थान दिखाएं',
     noComplaintsAvail: 'कोई शिकायत उपलब्ध नहीं है।',
+
+    // Officer Portal Specific Translations
+    offAssignedToday: 'आज आवंटित',
+    offPending: 'लंबित',
+    offInProgress: 'प्रगति पर',
+    offCompletedToday: 'आज पूर्ण',
+    offHighPriority: 'उच्च प्राथमिकता',
+    offStartWork: 'कार्य शुरू करें',
+    offAssignedComplaints: 'आवंटित शिकायतें',
+    offComplaintMap: 'शिकायत मानचित्र',
+    offNotifications: 'सूचनाएं',
+    offDailySchedule: 'दैनिक अनुसूची',
+    offPerformance: 'प्रदर्शन',
+    offReports: 'रिपोर्ट',
+    offProfile: 'मेरी प्रोफाइल',
+    offSettings: 'सेटिंग्स',
+    offHelp: 'सहायता एवं सहायता',
+    offLogout: 'लॉग आउट',
+    offLogoutConfirmTitle: 'लॉग आउट की पुष्टि करें',
+    offLogoutConfirmMsg: 'क्या आप निश्चित रूप से लॉग आउट करना चाहते हैं?',
+    offCancel: 'रद्द करें',
+    offTodaysAssigned: 'आज की आवंटित शिकायतें',
+    offInteractiveMap: 'इंटरएक्टिव शिकायत मानचित्र',
+    offRecentNotifs: 'हाल की सूचनाएं',
+    offOfficerTitle: 'फील्ड ऑफिसर डिस्पैच पोर्टल',
   },
 };
 
@@ -178,20 +253,19 @@ const LanguageContext = createContext<LanguageContextType>({
 
 export const useLanguageContext = () => useContext(LanguageContext);
 
-export const LanguageContextProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<LanguageCode>(() => {
-    const saved = localStorage.getItem('portal_lang');
-    return saved === 'te' || saved === 'hi' || saved === 'en' ? saved : 'en';
+    const saved = localStorage.getItem('civicvision_language');
+    return (saved as LanguageCode) || 'en';
   });
 
   const setLanguage = (lang: LanguageCode) => {
     setLanguageState(lang);
-    localStorage.setItem('portal_lang', lang);
+    localStorage.setItem('civicvision_language', lang);
   };
 
   const t = (key: string): string => {
-    const dict = TRANSLATIONS[language] || TRANSLATIONS.en;
-    return dict[key] || TRANSLATIONS.en[key] || key;
+    return TRANSLATIONS[language]?.[key] || TRANSLATIONS.en[key] || key;
   };
 
   return (
@@ -200,3 +274,5 @@ export const LanguageContextProvider: React.FC<{ children: React.ReactNode }> = 
     </LanguageContext.Provider>
   );
 };
+
+export const LanguageContextProvider = LanguageProvider;

@@ -42,6 +42,10 @@ public class ComplaintServiceImpl implements ComplaintService {
     @Override
     @Transactional
     public ComplaintResponse createComplaint(CreateComplaintRequest request, String citizenEmail) {
+        if (request.getCategory() == null) {
+            throw new IllegalArgumentException("Please select a complaint category.");
+        }
+
         User citizen = userRepository.findByEmailAndIsDeletedFalse(citizenEmail)
                 .orElseThrow(() -> new RuntimeException("Citizen user not found"));
 
@@ -101,6 +105,26 @@ public class ComplaintServiceImpl implements ComplaintService {
     public ComplaintResponse getComplaintById(UUID id) {
         Complaint complaint = complaintRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new RuntimeException("Complaint not found with id: " + id));
+
+        return complaintMapper.toComplaintResponse(complaint);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ComplaintResponse getComplaintByIdOrIdentifier(String identifier) {
+        Complaint complaint = null;
+        try {
+            UUID id = UUID.fromString(identifier);
+            complaint = complaintRepository.findByIdAndIsDeletedFalse(id).orElse(null);
+        } catch (Exception ignored) {}
+
+        if (complaint == null) {
+            complaint = complaintRepository.findByTicketNumberAndIsDeletedFalse(identifier).orElse(null);
+        }
+
+        if (complaint == null) {
+            throw new RuntimeException("Complaint not found with identifier: " + identifier);
+        }
 
         return complaintMapper.toComplaintResponse(complaint);
     }

@@ -1,0 +1,149 @@
+package com.civicvision.location.dto;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+public class SavedLocationResponse {
+
+    private UUID id;
+    private UUID userId;
+    private String name;
+    private String address;
+    private String fullAddress;
+    private String street;
+    private String area;
+    private String city;
+    private String state;
+    private String pincode;
+    private String type;
+    private Double latitude;
+    private Double longitude;
+    private OffsetDateTime createdAt;
+
+    public SavedLocationResponse() {}
+
+    public UUID getId() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public UUID getUserId() {
+        return userId;
+    }
+
+    public void setUserId(UUID userId) {
+        this.userId = userId;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+        if (name != null) {
+            String lower = name.toLowerCase();
+            if (lower.contains("home") || lower.contains("residence")) {
+                this.type = "HOME";
+            } else if (lower.contains("work") || lower.contains("office")) {
+                this.type = "WORK";
+            } else {
+                this.type = "OTHER";
+            }
+        } else {
+            this.type = "OTHER";
+        }
+    }
+
+    public String getAddress() {
+        return address != null ? address : fullAddress;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
+    }
+
+    public String getFullAddress() {
+        return fullAddress;
+    }
+
+    public void setFullAddress(String fullAddress) {
+        this.fullAddress = fullAddress;
+        this.address = fullAddress;
+    }
+
+    public String getStreet() {
+        return street;
+    }
+
+    public void setStreet(String street) {
+        this.street = street;
+    }
+
+    public String getArea() {
+        return area;
+    }
+
+    public void setArea(String area) {
+        this.area = area;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public void setCity(String city) {
+        this.city = city;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public void setState(String state) {
+        this.state = state;
+    }
+
+    public String getPincode() {
+        return pincode;
+    }
+
+    public void setPincode(String pincode) {
+        this.pincode = pincode;
+    }
+
+    public String getType() {
+        return type;
+    }
+
+    public void setType(String type) {
+        this.type = type;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(OffsetDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+}

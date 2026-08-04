@@ -10,7 +10,18 @@ interface ProtectedRouteProps {
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) => {
   const { user, isAuthenticated } = useAuthStore();
 
-  if (!isAuthenticated || !user) {
+  React.useEffect(() => {
+    const handlePopState = () => {
+      const token = localStorage.getItem('accessToken');
+      if (!token) {
+        window.location.href = '/login';
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  if (!isAuthenticated || !user || !localStorage.getItem('accessToken')) {
     return <Navigate to="/login" replace />;
   }
 

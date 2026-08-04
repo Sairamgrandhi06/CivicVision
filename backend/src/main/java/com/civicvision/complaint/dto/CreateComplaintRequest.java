@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
 public class CreateComplaintRequest {
-    @NotNull(message = "Category is required")
+    @NotNull(message = "Please select a complaint category.")
     private CategoryEnum category;
 
     @NotNull(message = "Latitude is required")
